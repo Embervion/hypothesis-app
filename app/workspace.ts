@@ -1,6 +1,6 @@
 import type {Integrity} from "./integrity";
 export const recordsKey = 'hypotheses_v1';
-type Study = {id:string;integrity?:Integrity; parentId?:string; forkCount?:number; comments?:unknown[]; replications?:unknown[]};
+type Study = {id:string;datasets?:unknown[];integrity?:Integrity; parentId?:string; forkCount?:number; comments?:unknown[]; replications?:unknown[]};
 export function summarize(items:Study[]) {
  return {
    hypotheses:items.length,
@@ -27,9 +27,15 @@ export function readStudies<T extends Study>():T[]{
 }
 export function saveRecords<T extends Study>(items:T[]){
  // Never replace an unreadable data set with an empty one.
- const previous=new Map(readStudies<Study>().map(item=>[item.id,item.integrity]));
+ const previous=new Map(readStudies<Study>().map(item=>[item.id,item]));
  for(const item of items){
-   const old=previous.get(item.id);
+   const stored=previous.get(item.id);
+   const archived=stored?.datasets;
+   if(archived?.length && JSON.stringify(archived)!==JSON.stringify(item.datasets?.slice(-archived.length))){
+     const message="Newer measurements exist. Reload before saving to preserve imported data.";
+     alert(message);throw Error(message);
+   }
+   const old=stored?.integrity;
    if(!old)continue;
    const next=item.integrity;
    if(!next || (old.registration&&JSON.stringify(old.registration)!==JSON.stringify(next.registration)) ||

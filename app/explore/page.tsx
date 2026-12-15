@@ -1378,6 +1378,7 @@ export default function ExplorePage() {
 
               </div>
 
+              <Link className="analysisLink" href={"/analysis?study="+encodeURIComponent(h.id)}>Analyze data & export report →</Link>
               <Research study={h} save={record=>{
                 const latest=readStudies<Hypothesis>();
                 const saved=latest.find(item=>item.id===h.id);

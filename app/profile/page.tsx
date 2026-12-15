@@ -866,6 +866,7 @@ export default function ProfilePage() {
 
                 <div className="record-tools">
                   <Link href={"/explore?id="+encodeURIComponent(h.id)}>Open study →</Link>
+                  <Link className="analysisLink" href={"/analysis?study="+encodeURIComponent(h.id)}>Analyze data →</Link>
                   <button onClick={()=>setSelectedHypoForNotebook(h.id)}>New notebook</button>
                   {h.isPrivate&&<span>Private</span>}
                 </div>

@@ -190,3 +190,5 @@ nav{gap:3px}nav a{gap:4px;font-size:13px}nav svg{width:15px}
 .finding a{color:var(--blue);text-decoration:underline}
 .integrity [role=alert]{color:#9b372b}
 @media(max-width:620px){.integrity,.ir-register,.ir-editor,.ir-limits{padding:12px}.ir-actions button{font-size:13px;padding:8px}.ir-editor textarea,.criteria textarea{font-size:16px}}
+.analysisLink{color:#175aab;font-weight:600;display:inline-block;padding:8px 0;font-size:14px}
+@media(max-width:540px){.mast nav svg{display:none}.mast nav a{font-size:clamp(11px,3.2vw,13px)}}

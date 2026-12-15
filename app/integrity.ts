@@ -17,7 +17,7 @@ export type Integrity = {
 export type Study = {
   title:string;claim:string;method:string;createdAt:string;owner?:string;
   integrity?:Integrity;actualResult?:string;article?:unknown;
-  replications?:unknown[];dataTable?:{rows:unknown[]};chartData?:{data:unknown[]};
+  datasets?:unknown[];replications?:unknown[];dataTable?:{rows:unknown[]};chartData?:{data:unknown[]};
 };
 export function validate(plan:Plan){
   const required=[plan.title,plan.claim,plan.rationale,plan.method,plan.expected,plan.falsifier];
@@ -27,7 +27,7 @@ export function validate(plan:Plan){
   return "";
 }
 export function hasResults(study:Study){
-  return Boolean(study.actualResult || study.article || study.dataTable?.rows.length ||
+  return Boolean(study.datasets?.length || study.actualResult || study.article || study.dataTable?.rows.length ||
     study.chartData?.data.length || study.replications?.length || study.integrity?.evidence.length);
 }
 export function baseline(study:Study, criteria:Criteria=blankCriteria,reason="Imported study"):Integrity{
