@@ -192,3 +192,52 @@ nav{gap:3px}nav a{gap:4px;font-size:13px}nav svg{width:15px}
 @media(max-width:620px){.integrity,.ir-register,.ir-editor,.ir-limits{padding:12px}.ir-actions button{font-size:13px;padding:8px}.ir-editor textarea,.criteria textarea{font-size:16px}}
 .analysisLink{color:#175aab;font-weight:600;display:inline-block;padding:8px 0;font-size:14px}
 @media(max-width:540px){.mast nav svg{display:none}.mast nav a{font-size:clamp(11px,3.2vw,13px)}}
+
+/* Research library and study comparison */
+.catalogSearch,.shelf,.compareField,.comparePair>div{background:white;border:1px solid var(--line);border-radius:9px;padding:18px}
+.catalogSearch .record-tools{margin-bottom:0;align-items:end}
+.catalogSearch label,.comparePair label,.notebook label{display:grid;gap:5px;font-size:13px;font-weight:600;flex:1;min-width:min(135px,100%)}
+.catalogSearch select,.comparePair select,.notebook select{width:100%;padding:10px;font-weight:400}
+.notebook select{width:auto}
+.notebook{width:100%}
+.cell{margin:16px 0;border-top:1px solid var(--line)}
+.cell textarea{display:block}
+.shelf{margin:12px 0;padding:12px 16px}
+.shelf summary{color:var(--blue);font-weight:600;font-size:14px}
+.shelf p{margin-top:10px}
+.shelf span{background:#edf4fc;padding:4px 9px;border-radius:5px}
+.shelf span button{padding:0 5px}
+.backup{margin-bottom:24px;padding:18px}
+.backup input{max-width:100%}
+.backup input::file-selector-button{border:1px solid var(--line);padding:6px 10px;border-radius:5px;margin:0 8px}
+.record-tools button[aria-pressed=true]{color:#146557}
+.comparePair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.comparePair>div{min-width:0}
+.compareField{margin:12px 0}
+.compareField h3{font-size:13px;letter-spacing:.06em;text-transform:uppercase;font-weight:600;color:var(--muted);margin-bottom:8px}
+.compareField p{white-space:pre-line}
+.compareField p+p{border-left:1px solid var(--line);padding-left:14px}
+@media(max-width:1130px){.bar{height:auto;flex-wrap:wrap;padding-top:15px}nav{order:3;width:100%;height:52px;justify-content:space-between}.popsearch{top:60px;z-index:2}}
+@media(max-width:560px){.comparePair>div,.compareField,.catalogSearch{padding:11px}.comparePair{gap:7px;font-size:14px}.comparePair select{padding:7px 3px}.tools{gap:1px}.tools button{padding:5px}.tools .primary svg{display:none}.brand{font-size:20px}}
+@media(max-width:375px){.brand svg{display:none}.tools .primary{padding:8px 5px}.mast nav a{font-size:11px}}
+
+/* Dark surfaces and accessible ink for both legacy and current views */
+html.dark{--ink:#e2ebf5;--muted:#aec0d3;--blue:#8fc4ff;--line:#344b63;--border:212 31% 30%;--card:212 41% 16%;--foreground:210 51% 92%;--input:214 46% 13%;color-scheme:dark}
+.dark body{background:#0e1927}
+.dark :is(.mast,.paper,.empty,.panel,dialog,.popsearch,.find,.catalogSearch,.shelf,.compareField,.comparePair>div,.analysis section,.pages article,.pages .compose form,.pages .catalog>div.relative,.pages .researcher .grid>div,.pages .discovery .grid>a>div,.discovery>div:nth-child(2),.pages main>div.text-center,.pages .fixed.inset-0>div,.recharts-default-tooltip){background:#16263a!important;border-color:var(--line)!important}
+.dark :is(.hero,.plate,.tabs span,.paper:hover,.record-detail,.integrity,.ir-register,.ir-limits,.ir-editor,.finding,.shelf span,.analysis th,.pages [class*="bg-"]:not(.fixed),.pages button.rounded,.pages a.rounded-lg,.pages button.rounded-lg,.pages .compose form button.text-left,.record-detail button,.ir-actions button,.analysis button){background:#1e334b!important;border-color:var(--line)!important}
+.dark :is(.hero h1,.hero p,.metric,nav a,.home small,.pages p,.pages [class*="text-"],.pages .facts dt,.analysis button,.recharts-default-tooltip *){color:var(--ink)!important}
+.dark .pages :is(input:not([type=checkbox],[type=radio]),textarea,select){background:#0e1a2a!important;color:var(--ink)!important;border-color:#465e77!important}
+.dark :is(input,textarea)::placeholder{color:#aabdd0!important}
+.dark .pages :is(.analysisLink,.analysis a,summary,.analysis [role=status],[class*="text-blue"],[class*="text-purple"],button.rounded){color:var(--blue)!important}
+.dark .pages :is([class*="text-green"],[class*="text-emerald"],.record-tools button[aria-pressed=true]){color:#83dfc0!important}
+.dark .pages :is([class*="text-red"],[role=alert],button[title^=Delete]){color:#ffacaa!important}
+.dark .pages :is(.primary,button.text-white,a.text-white,a[href="/new"],button[type=submit],.analysis .action,button[aria-pressed=true]:not(.tabs button,.record-tools button)){color:white!important;background:#205fa6!important;border-color:#5992d6!important}
+.dark .pages :is(button,a):hover{filter:brightness(1.2)!important}
+.dark .pages :is(button.text-white,a.text-white,button[type=submit],button[aria-pressed=true]) *{color:inherit!important}
+.dark :is(nav a[aria-current],.analysisLink,.analysis summary){color:var(--blue)!important}
+.dark .pages :is(.border,.border-t,.border-b,.metric,td,th){border-color:var(--line)!important}
+.dark .recharts-cartesian-grid line{stroke:#41546b}
+.dark .recharts-text{fill:#c6daee}
+.dark .recharts-line-curve{stroke:#86bbff}
+.dark .recharts-bar-rectangle path,.dark .recharts-scatter-symbol path{fill:#79b4f4}

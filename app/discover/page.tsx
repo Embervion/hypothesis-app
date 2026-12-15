@@ -231,7 +231,7 @@ export default function DiscoverPage() {
       {trendingItems.length > 0 ? (
         <div className="grid gap-4">
           {trendingItems.map((h, idx) => (
-            <Link key={h.id} href={"/explore?id="+encodeURIComponent(h.id)} className="group">
+            <Link key={h.id} href={"/study?id="+encodeURIComponent(h.id)} className="group">
               {/* eslint-disable-next-line @next/next/no-inline-styles */}
               <div
                 className={`relative overflow-hidden rounded-lg  bg-white/30  border border-white/40  hover:border-blue-400/60  transition-all duration-300   ${

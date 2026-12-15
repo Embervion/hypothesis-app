@@ -32,7 +32,7 @@ export default function Home(){
  <div className="papers">{list.map(p=>{
  const example='field' in p,idx=example?examples.indexOf(p):-1;
  const content=<><span className="plate">{example?<img src={'/study'+idx+'.svg'} alt=""/>:<FileText size={36}/>}</span><span className="abstract"><small>{example?p.field:p.owner||'Research note'}</small><strong>{p.title}</strong><span>{p.claim}</span></span><ChevronRight size={18}/></>;
- return example?<button className="paper" key={idx} onClick={()=>{open(idx);modal.current?.showModal()}}>{content}</button>:<Link key={p.id} className="paper" href={'/explore?id='+encodeURIComponent(p.id)}>{content}</Link>
+ return example?<button className="paper" key={idx} onClick={()=>{open(idx);modal.current?.showModal()}}>{content}</button>:<Link key={p.id} className="paper" href={'/study?id='+encodeURIComponent(p.id)}>{content}</Link>
  })}</div>
  {!list.length&&<div className="empty"><BookOpen/><h3>{q?'No matching hypotheses':'Your library is empty'}</h3>{q?<button onClick={()=>query('')}>Clear search</button>:<Link className="primary" href="/new"><Plus size={16}/>New hypothesis</Link>}</div>}
  </section>

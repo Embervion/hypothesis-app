@@ -488,7 +488,7 @@ function Comparison({ studies, level }: { studies: Trial[]; level: number }) {
               .map((r) => (
                 <tr key={r.id}>
                   <td>
-                    <Link href={"/explore?id=" + encodeURIComponent(r.id)}>
+                    <Link href={"/study?id=" + encodeURIComponent(r.id)}>
                       {r.title}
                     </Link>
                   </td>
@@ -631,7 +631,7 @@ function Workspace({
         </p>
       ) : (
         <p>
-          <Link href={"/explore?id=" + encodeURIComponent(s.id)}>
+          <Link href={"/study?id=" + encodeURIComponent(s.id)}>
             Open study · v{version(s)} →
           </Link>{" "}
           · Saved in this browser

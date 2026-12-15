@@ -98,6 +98,9 @@ type MetaAnalysis = {
 };
 
 type Hypothesis = {
+  bookmarked?:boolean;
+  collections?:string[];
+  datasets?:{name:string;columns:string[]}[];
   integrity?:Integrity;
   resultVersion?:number;
   id: string;
@@ -754,6 +757,16 @@ export default function ExplorePage() {
   const [impactUrl, setImpactUrl] = useState("");
 
   // Search state (from URL params)
+  const studyId=searchParams?.get("id");
+  const active=items.find(h=>h.id===studyId);
+  const group=searchParams?.get("collection")||"";
+  const scope=searchParams?.get("scope")||"";
+  const order=searchParams?.get("sort")||"";
+  const collections=[...new Set([...items.flatMap(h=>h.collections||[]),group].filter(Boolean))].sort();
+  function organize(id:string,edit:(h:Hypothesis)=>Partial<Hypothesis>){
+    const latest=readStudies<Hypothesis>().map(h=>h.id===id?{...h,...edit(h)}:h);
+    saveHypotheses(latest);setItems(latest);
+  }
   const searchQuery = searchParams?.get("q") || "";
   const [badgeFilter, setBadgeFilter] = useState<HypothesisBadge | "all">("all");
 
@@ -766,6 +779,12 @@ export default function ExplorePage() {
   const sorted = useMemo(() => {
     const filtered = [...items].filter((h) => {
       if(searchParams?.get("id") && h.id!==searchParams.get("id"))return false;
+      if(studyId)return true;
+      if(group&&!h.collections?.includes(group))return false;
+      if(scope==="saved"&&!h.bookmarked || scope==="registered"&&!h.integrity?.registration ||
+         scope==="forks"&&!h.parentId || scope==="private"&&!h.isPrivate ||
+         scope==="results"&&!(h.actualResult||h.article||h.datasets?.length||h.dataTable?.rows.length||h.chartData?.data.length) ||
+         scope==="replicated"&&!h.replications?.length)return false;
       // Apply badge filter
       if (badgeFilter !== "all") {
         const badges = calculateBadges(h);
@@ -774,7 +793,11 @@ export default function ExplorePage() {
 
       if (!searchQuery.trim()) return true;
 
-      const query = searchQuery.toLowerCase();
+      const query = searchQuery.trim().toLowerCase();
+      if([h.owner,h.actualResult,h.article?.conclusion,h.draft,...(h.collections||[]),
+        ...(h.linkedPapers||[]).flatMap(p=>[p.title,p.doi,...p.authors]),
+        ...(h.replications||[]).flatMap(r=>[r.researcher,r.notes]),
+        ...(h.datasets||[]).flatMap(d=>[d.name,...d.columns])].some(t=>t?.toLowerCase().includes(query)))return true;
 
       // Search in title
       if (h.title.toLowerCase().includes(query)) return true;
@@ -809,10 +832,13 @@ export default function ExplorePage() {
       return false;
     });
 
+    if(order==="title")return filtered.sort((a,b)=>a.title.localeCompare(b.title));
+    if(order==="replications")return filtered.sort((a,b)=>(b.replications?.length||0)-(a.replications?.length||0));
+    if(order==="oldest")return filtered.sort((a,b)=>a.createdAt.localeCompare(b.createdAt));
     return filtered.sort(
       (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
     );
-  }, [items, searchQuery, badgeFilter, searchParams]);
+  }, [items, searchQuery, badgeFilter, searchParams,studyId,group,scope,order]);
 
   function handleClearAll() {
     console.log("CLEAR BUTTON CLICKED");
@@ -1072,6 +1098,13 @@ export default function ExplorePage() {
 
   return (
     <main className="catalog space-y-6">
+      {studyId?<header>
+        <Link className="analysisLink" href="/explore">← All hypotheses</Link>
+        <h1>{active?.title||"Study unavailable"}</h1>
+        <p>{active?(active.owner||"Local researcher")+" · Version "+(active.integrity?.versions.length||1)+" · "+new Date(active.createdAt).toLocaleDateString():"This record isn't saved in this browser."}</p>
+        {active&&<div className="record-tools"><Link href={"/analysis?study="+encodeURIComponent(active.id)}>Analysis & PDF</Link><Link href={"/profile#study-"+encodeURIComponent(active.id)}>Notebooks</Link>
+        {items.filter(t=>t.id===active.parentId||t.parentId===active.id).map(t=><Link key={t.id} href={"/study?id="+encodeURIComponent(t.id)}>{t.id===active.parentId?"Parent":"Fork"} · {t.title}</Link>)}</div>}
+      </header>:<>
       <div className="flex items-start justify-between gap-4">
         <div>
           <h1 className="text-3xl font-bold text-black">Explore hypotheses</h1>
@@ -1098,9 +1131,13 @@ export default function ExplorePage() {
         </div>
       </div>
 
-      <form action="/explore/" className="lookup"><input type="search" key={searchQuery} defaultValue={searchQuery} name="q" placeholder="Search saved research" aria-label="Search hypotheses"/><button className="primary">Search</button></form>
-      {searchParams?.get("id")&&<Link href="/explore">← All hypotheses</Link>}
-      {/* Search Results Counter */}
+      <form action="/explore/" className="catalogSearch" key={searchParams?.toString()}>
+      <div className="lookup"><input type="search" defaultValue={searchQuery} name="q" placeholder="Search titles, authors, methods, DOI or evidence" aria-label="Search hypotheses"/><button className="primary">Search</button></div>
+      <div className="record-tools"><label>Show<select name="scope" defaultValue={scope}><option value="">All studies</option><option value="saved">Bookmarks</option><option value="registered">Preregistered</option><option value="results">With results</option><option value="replicated">With replications</option><option value="forks">Forks</option><option value="private">Private</option></select></label>
+      <label>Collection<select name="collection" defaultValue={group}><option value="">All collections</option>{collections.map(c=><option key={c} value={c}>{c}</option>)}</select></label>
+      <label>Sort by<select name="sort" defaultValue={order}><option value="">Newest</option><option value="oldest">Oldest</option><option value="title">Title</option><option value="replications">Most replications</option></select></label>
+      <button className="primary">Apply filters</button><Link href="/explore" onClick={e=>{setBadgeFilter("all");e.currentTarget.closest("form")?.reset()}}>Reset</Link><Link href="/compare">Compare studies →</Link></div>
+      </form>
       {searchQuery && (
         <div className="relative overflow-hidden rounded-lg px-6 py-4 bg-blue-500/20 border border-blue-400/30">
 
@@ -1201,7 +1238,8 @@ export default function ExplorePage() {
         ) : null;
       })()}
 
-      {!hasItems ? (
+      </>}
+      {studyId&&!active?null:!hasItems ? (
         <div className="relative overflow-hidden rounded-lg p-8 bg-white/5 border border-white/20 text-center">
 
           <div className="relative space-y-4">
@@ -1229,7 +1267,7 @@ export default function ExplorePage() {
               <div className="relative flex items-baseline justify-between gap-4">
                 <div>
                   <div className="flex items-center gap-2 flex-wrap mb-3">
-                    <h2 className="text-2xl font-bold">{h.title}</h2>
+                    {studyId?<strong>Study record</strong>:<h2 className="text-2xl font-bold"><Link href={"/study?id="+encodeURIComponent(h.id)}>{h.title}</Link></h2>}
                     {h.isPrivate && (
                       <span className="inline-flex items-center gap-1 px-2 py-1 bg-red-500/20 border border-red-400/30 rounded text-xs font-medium text-red-200">
                          Private
@@ -1378,7 +1416,16 @@ export default function ExplorePage() {
 
               </div>
 
-              <Link className="analysisLink" href={"/analysis?study="+encodeURIComponent(h.id)}>Analyze data & export report →</Link>
+              <div className="record-tools">
+              {!studyId&&<Link href={"/study?id="+encodeURIComponent(h.id)}>Open study →</Link>}
+              <button aria-pressed={!!h.bookmarked} onClick={()=>organize(h.id,t=>({bookmarked:!t.bookmarked}))}>{h.bookmarked?"★ Bookmarked":"☆ Bookmark"}</button>
+              <Link href={"/compare?left="+encodeURIComponent(h.id)}>Compare</Link>
+              {!studyId&&<Link href={"/analysis?study="+encodeURIComponent(h.id)}>Analyze data & export report →</Link>}
+              </div>
+              <details className="shelf"><summary>Collections ({h.collections?.length||0})</summary>
+              <div className="record-tools">{(h.collections||[]).map(c=><span key={c}><Link href={"/explore?collection="+encodeURIComponent(c)}>{c}</Link> <button aria-label={"Remove from "+c} onClick={()=>organize(h.id,t=>({collections:t.collections?.filter(x=>x!==c)}))}>×</button></span>)}</div>
+              <form className="lookup" onSubmit={e=>{e.preventDefault();const form=e.currentTarget;const name=String(new FormData(form).get("collection")).trim();if(!name)return;const c=collections.find(x=>x.toLowerCase()===name.toLowerCase())||name;organize(h.id,t=>({collections:[...new Set([...(t.collections||[]),c])]}));form.reset()}}>
+              <input name="collection" list={"collections-"+h.id} aria-label="Collection name" required maxLength={70} placeholder="Choose or create collection"/><datalist id={"collections-"+h.id}>{collections.map(c=><option key={c} value={c}/>)}</datalist><button className="primary">Add</button></form></details>
               <Research study={h} save={record=>{
                 const latest=readStudies<Hypothesis>();
                 const saved=latest.find(item=>item.id===h.id);

@@ -2,6 +2,8 @@
 import {observeWorkspace,readStudies,recount,saveRecords,sameOutcome} from "../workspace";
 
 import {copyPlan,type Integrity} from "../integrity";
+import {BackupPanel} from "../BackupPanel";
+import {NotebookEditor} from "../NotebookEditor";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import {
@@ -280,7 +282,7 @@ export default function ProfilePage() {
   const [notebooks, setNotebooks] = useState<Notebook[]>([]);
   const [selectedHypoForNotebook, setSelectedHypoForNotebook] = useState<string | null>(null);
   const [notebookTitle, setNotebookTitle] = useState("");
-  const [notes,setNotes]=useState<string[]>([]);
+
   const [editingNotebookId, setEditingNotebookId] = useState<string | null>(null);
 
   useEffect(() => {
@@ -297,7 +299,10 @@ export default function ProfilePage() {
       setCollaborationRequests([]);
     }
     }
-    refresh();return observeWorkspace(refresh);
+    refresh();
+    const anchor=decodeURIComponent(location.hash?.slice(1)||"");
+    if(anchor)requestAnimationFrame(()=>document.getElementById(anchor)?.scrollIntoView());
+    return observeWorkspace(refresh);
   }, []);
 
   const sorted = useMemo(() => {
@@ -522,7 +527,7 @@ export default function ProfilePage() {
 
         // Create shared notebook for this collaboration
         const sharedNotebook: Notebook = {
-          id: (Date.now() + 1).toString(),
+          id: crypto.randomUUID(),
           hypothesisId: sharedHypothesisId,
           title: `${hypothesis.title} - Collaborative Notes`,
           createdAt: new Date().toISOString(),
@@ -570,7 +575,7 @@ export default function ProfilePage() {
     }
 
     const newNotebook: Notebook = {
-      id: Date.now().toString(),
+      id: crypto.randomUUID(),
       hypothesisId: selectedHypoForNotebook,
       title: notebookTitle,
       createdAt: new Date().toISOString(),
@@ -626,6 +631,8 @@ export default function ProfilePage() {
         </div>
       </div>
 
+      <div className="record-tools"><Link href="/explore?scope=saved">Bookmarks</Link><Link href="/compare">Compare studies</Link></div>
+      <BackupPanel/>
       {/* Animated Stats Grid */}
       {/* eslint-disable-next-line @next/next/no-inline-styles */}
       <div className="grid gap-4 sm:grid-cols-4 mb-8">
@@ -783,7 +790,7 @@ export default function ProfilePage() {
       ) : (
         <div className="space-y-4">
           {sorted.map((h, idx) => (
-              <article
+              <article id={"study-"+h.id}
                 key={h.id}
                 className="relative overflow-hidden rounded-lg p-6 bg-white/40 border border-white/60 hover:border-blue-400/60 transition-all duration-300 dark: cursor-pointer group"
               >
@@ -865,22 +872,22 @@ export default function ProfilePage() {
                 </div>
 
                 <div className="record-tools">
-                  <Link href={"/explore?id="+encodeURIComponent(h.id)}>Open study →</Link>
+                  <Link href={"/study?id="+encodeURIComponent(h.id)}>Open study →</Link>
                   <Link className="analysisLink" href={"/analysis?study="+encodeURIComponent(h.id)}>Analyze data →</Link>
                   <button onClick={()=>setSelectedHypoForNotebook(h.id)}>New notebook</button>
                   {h.isPrivate&&<span>Private</span>}
                 </div>
                 {getNotebooksForHypothesis(h.id).map(book=><div key={book.id} className="record-detail">
                   <strong>{book.title}</strong>
-                  {editingNotebookId===book.id ? <>
-                    {notes.map((text,i)=><textarea key={i} aria-label={"Notebook cell "+(i+1)} value={text} rows={6} onChange={e=>setNotes(notes.map((t,k)=>i===k?e.target.value:t))}/>)}
-                    <button onClick={()=>{
-                      const updated=notebooks.map(b=>b.id===book.id?{...b,updatedAt:new Date().toISOString(),cells:b.cells.map((c,i)=>({...c,content:notes[i]}))}:b);
+                  <span>{book.cells.length} {book.cells.length===1?"cell":"cells"} · {new Date(book.updatedAt).toLocaleString()}</span>
+                  {editingNotebookId===book.id ? <NotebookEditor book={book} cancel={()=>setEditingNotebookId(null)}
+                    save={(title,cells,original)=>{
+                      const latest=loadNotebooks();
+                      if(latest.find(b=>b.id===book.id)?.updatedAt!==original)throw Error("Notebook changed elsewhere. Export this draft before reloading.");
+                      const updated=latest.map(b=>b.id===book.id?{...b,title,cells,updatedAt:new Date().toISOString()}:b);
                       saveNotebooks(updated);setNotebooks(updated);setEditingNotebookId(null);
-                    }}>Save notes</button>
-                    <button onClick={()=>setEditingNotebookId(null)}>Cancel</button>
-                  </>:<>
-                    <button onClick={()=>{setNotes(book.cells.map(c=>c.content));setEditingNotebookId(book.id)}}>Open notebook</button>
+                    }}/> :<>
+                    <button onClick={()=>setEditingNotebookId(book.id)}>Open notebook</button>
                     <button onClick={()=>handleDeleteNotebook(book.id)}>Delete notebook</button>
                   </>}
                 </div>)}

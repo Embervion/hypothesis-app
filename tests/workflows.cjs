@@ -21,8 +21,11 @@ function compile(file){
  const scope={exports,require:n=>modules[n]||require(n),expose:o=>api=o,window:env,localStorage:storage,location:{search:''},alert:m=>alerts.push(m),confirm:()=>true,Date:class extends Date{static now(){return tick++}},fetch:async()=>({ok:true,json:async()=>({results:[response]})}),FileReader:Reader,console:{log(){},error(){}},setTimeout:()=>{}};
  new Function(...Object.keys(scope),js)(...Object.values(scope));return exports;
 }
+const backup=compile('app/backup.ts');
 const utils=modules['../workspace']=compile('app/workspace.ts');
 modules['../integrity']=compile('app/integrity.ts');
+modules['../BackupPanel']={BackupPanel:'backup'};
+modules['../NotebookEditor']={NotebookEditor:'editor'};
 modules['../Research']={Research:'record',CriteriaFields:'criteria'};
 modules['../examples']=compile('app/examples.ts');
 const pages=Object.fromEntries(['new','explore','profile','discover'].map(n=>[n,compile('app/'+n+'/page.tsx').default]));
@@ -70,7 +73,7 @@ async function run(){
  console.log('PASS votes, badges, fork reasons, delete, reaction persistence, summary, 19/20/21 replication boundary');
  set({collaborationHypoId:id,collaborationRequester:'Tester',collaborationTopic:'Review'});act('handleSubmitCollaborationRequest');
  visit('profile');act('handleCollaborationResponse',api.collaborationRequests[0].id,true);assert.equal(api.notebooks.length,1);assert.equal(utils.summarize(read()).replications,21);
- set({selectedHypoForNotebook:id,notebookTitle:'Testing'});act('handleCreateNotebook');assert.equal(api.notebooks.length,2);act('handleDeleteNotebook',api.notebooks[1].id);
+ set({selectedHypoForNotebook:id,notebookTitle:'Testing'});act('handleCreateNotebook');assert.equal(api.notebooks.length,2);act('handleDeleteNotebook',api.notebooks[1].id);assert.equal(api.notebooks.length,1);
  set({commentAuthor:'Tester',commentMessage:'Profile comment'});act('handleAddComment',id);assert.equal(root().comments.length,1);
  visit('discover');assert.ok(label(view).includes('QA'));
  assert.equal(utils.sameOutcome('it fell','it rose'),false);assert.equal(utils.sameOutcome('  IT  fell.','it fell'),true);
@@ -92,6 +95,35 @@ async function run(){
  set({submittingResultsId:target,actualResult:'Speed up.'});click('✓ Finalize Results');
  assert.deepEqual(read()[0].predictions.map(p=>p.correctness),['correct','incorrect']);
  console.log('PASS private status, local invitations, publication, impact create/update and scoring both forecasts');
+ act('organize',target,()=>({collections:['Optics'],bookmarked:true}));
+ modules['next/navigation'].useSearchParams=()=>new URLSearchParams('collection=Optics&scope=saved&q=speed');
+ visit('explore');assert.equal(nodes(view).filter(n=>n.type==='article').length,1);
+ modules['next/navigation'].useSearchParams=()=>new URLSearchParams('collection=Missing&scope=saved');
+ visit('explore');assert.equal(nodes(view).filter(n=>n.type==='article').length,0);
+ modules['next/navigation'].useSearchParams=()=>new URLSearchParams('id='+target);
+ visit('explore');assert.ok(label(view).includes('Analysis & PDF'));assert.ok(!label(view).includes('Clear all'));
+ modules['next/navigation'].useSearchParams=()=>new URLSearchParams();
+ visit('explore');
+ const exported=backup.exportBackup(storage);
+ const restored=backup.parseBackup(JSON.stringify(exported));
+ assert.deepEqual(restored,exported);
+ assert.ok(restored.records.hypotheses_v1.find(h=>h.id===target).bookmarked);
+ assert.ok(restored.records.notebooks_v1.length);
+ assert.throws(()=>backup.parseBackup('not json'));
+ for(const mutate of [x=>x.version=2,x=>x.records.extra='bad',x=>x.records.hypotheses_v1.push(x.records.hypotheses_v1[0]),x=>x.records.hypotheses_v1[0].integrity.versions=[],x=>x.records.hypotheses_v1[0].linkedPapers=[{id:'1',title:'bad',authors:[],doi:'',paperUrl:'javascript:bad'}]]){
+ const bad=structuredClone(restored);mutate(bad);assert.throws(()=>backup.parseBackup(JSON.stringify(bad)));
+ }
+ const mock=new Map([['unrelated','untouched'],['hypotheses_v1','[]']]);
+ let attempts=0;
+ const targetStorage={getItem:k=>mock.get(k)??null,setItem:(k,v)=>{if(++attempts===3)throw Error('quota');mock.set(k,v)},removeItem:k=>mock.delete(k)};
+ const previous=backup.snapshot(targetStorage);
+ assert.throws(()=>backup.restore(targetStorage,restored,previous),/Restore failed/);
+ assert.deepEqual(backup.snapshot(targetStorage),previous);
+ backup.restore(targetStorage,restored,previous);
+ assert.deepEqual(backup.exportBackup(targetStorage).records,exported.records);
+ assert.throws(()=>backup.restore(targetStorage,restored,previous),/changed/);
+ assert.equal(mock.get('unrelated'),'untouched');
+ console.log('PASS bookmarks, collections, full workspace backup, validation, stale preview and quota rollback');
  act('handleClearAll');assert.equal(read().length,0);
  console.log('PASS collaboration, notebooks, profile comments, discovery, outcome matching, sync, isolated clear');
  const integrity=modules['../integrity'];
