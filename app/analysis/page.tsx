@@ -554,7 +554,7 @@ export default function Analysis() {
       </p>
       {missing && (
         <p role="alert">
-          Study unavailable in this browser. Showing the simulated example.
+          Study unavailable in this workspace. Showing the simulated example.
         </p>
       )}
       {problem && <p role="alert">{problem}</p>}
@@ -627,14 +627,14 @@ function Workspace({
         <p>
           Simulated example · <Link href="/new">Create a study</Link> or select
           a saved study to import data and manage references. Records stay in
-          this browser.
+          this workspace.
         </p>
       ) : (
         <p>
           <Link href={"/study?id=" + encodeURIComponent(s.id)}>
             Open study · v{version(s)} →
           </Link>{" "}
-          · Saved in this browser
+          · Saved in this workspace
         </p>
       )}
       <div className="row">

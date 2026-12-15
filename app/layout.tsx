@@ -1,5 +1,6 @@
 import "./globals.css";
 import { ThemeProvider } from "./theme-provider";
+import {AccountProvider} from "./account/provider";
 import { Navigation } from "./navigation";
 export const metadata = {
   title: "Hypothesis",
@@ -15,8 +16,8 @@ export default function RootLayout({
     <html lang="en" suppressHydrationWarning>
       <body>
         <ThemeProvider>
-          <Navigation />
-          <div className="pages">{children}</div>
+          <AccountProvider><Navigation />
+          <div className="pages">{children}</div></AccountProvider>
         </ThemeProvider>
       </body>
     </html>

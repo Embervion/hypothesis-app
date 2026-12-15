@@ -1,0 +1,79 @@
+.pages main.account {
+  max-width: 900px;
+}
+.account section,
+.account article {
+  padding: clamp(15px, 3vw, 28px);
+  margin: 18px 0;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: white;
+}
+.account .login {
+  max-width: 560px;
+}
+.account p {
+  margin: 12px 0;
+  color: var(--muted);
+  white-space: pre-line;
+}
+.account h3 {
+  font: 24px var(--serif);
+  margin: 22px 0 12px;
+}
+.account fieldset {
+  min-width: 0;
+}
+.account label {
+  display: grid;
+  gap: 6px;
+  margin: 15px 0;
+  font-size: 14px;
+  font-weight: 600;
+  min-width: 0;
+}
+.account :is(select, input, textarea) {
+  width: 100%;
+  padding: 11px;
+  min-width: 0;
+  font-weight: 400;
+}
+.account textarea {
+  min-height: 100px;
+}
+.account .grouping {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  align-items: center;
+  margin: 14px 0;
+}
+.account .grouping select {
+  width: auto;
+}
+.account button {
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  font-size: 14px;
+  color: var(--blue);
+  font-weight: 600;
+  padding: 9px 13px;
+}
+.account button[aria-pressed="true"],
+.account button.primary {
+  background: #175aab;
+  color: white;
+}
+.account [role="status"]:not(:empty),
+.account [role="alert"]:not(:empty) {
+  border-left: 3px solid var(--blue);
+  padding: 10px 15px;
+}
+.account code {
+  display: block;
+  overflow-wrap: anywhere;
+  padding: 10px 0;
+}
+.dark .account section {
+  background: #16263a;
+}

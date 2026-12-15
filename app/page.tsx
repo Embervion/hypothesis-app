@@ -37,7 +37,7 @@ export default function Home(){
  {!list.length&&<div className="empty"><BookOpen/><h3>{q?'No matching hypotheses':'Your library is empty'}</h3>{q?<button onClick={()=>query('')}>Clear search</button>:<Link className="primary" href="/new"><Plus size={16}/>New hypothesis</Link>}</div>}
  </section>
  <aside><section className="panel"><h2>Workspace summary</h2>
- {([[FileText,'Hypotheses',summary.hypotheses],[Repeat2,'Replications',summary.replications],[GitFork,'Forks',summary.forks],[MessageSquare,'Comments',summary.comments]] as const).map(([I,title,count])=><div className="metric" key={title}><I size={17}/>{title}<b>{count}</b></div>)}<p className="scope-note">Saved in this browser. Hypotheses include forks. Private studies and examples are excluded.</p></section>
+ {([[FileText,'Hypotheses',summary.hypotheses],[Repeat2,'Replications',summary.replications],[GitFork,'Forks',summary.forks],[MessageSquare,'Comments',summary.comments]] as const).map(([I,title,count])=><div className="metric" key={title}><I size={17}/>{title}<b>{count}</b></div>)}<p className="scope-note">Saved in this workspace. Hypotheses include forks. Private studies and examples are excluded.</p></section>
  <section className="panel"><h2>Experiment templates</h2>
  {([[Stethoscope,'Clinical study','clinical'],[ListChecks,'Survey study','survey'],[Orbit,'Physics test','physics'],[Brain,'Behavioral experiment','behavioral'],[CodeXml,'Software benchmark','software']] as const).map(([I,title,key])=><Link className="metric" key={key} href={'/new?template='+key}><I size={17}/>{title}<ChevronRight size={15}/></Link>)}</section>
  </aside></div>

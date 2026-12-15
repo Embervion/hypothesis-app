@@ -21,7 +21,7 @@ export function observeWorkspace(refresh:()=>void) {
  return ()=>{window.removeEventListener('storage',listener);window.removeEventListener('pageshow',refresh)};
 }
 export function readStudies<T extends Study>():T[]{
- const data=JSON.parse(localStorage.getItem(recordsKey)??'[]');
+ const data=JSON.parse(workspace().getItem(recordsKey)??'[]');
  if(!Array.isArray(data)) throw new Error('Unexpected research data format');
  return recount<T>(data);
 }
@@ -45,10 +45,25 @@ export function saveRecords<T extends Study>(items:T[]){
      alert(message);throw Error(message);
    }
  }
- try{localStorage.setItem(recordsKey,JSON.stringify(recount(items)))}
+ try{workspace().setItem(recordsKey,JSON.stringify(recount(items)))}
  catch(e){alert('Changes could not be saved. Check browser storage and attachment sizes. Your earlier records are unchanged.');throw e}
 }
 export function sameOutcome(a:string,b:string){
  const normalize=(value:string)=>value.trim().toLowerCase().replace(/\s+/g,' ').replace(/[.!?]+$/,'');
  return normalize(a)===normalize(b)
+}
+
+// Account data lives only in memory in this tab. Guest data remains device-local.
+let activeStore:Storage|undefined;
+export function selectWorkspace(store?:Storage){activeStore=store}
+export function workspace(){return activeStore??localStorage}
+export function memoryWorkspace(initial:Record<string,unknown>,changed:()=>void):Storage{
+ const values=new Map(Object.entries(initial).map(([k,v])=>[k,JSON.stringify(v)]));
+ return {
+ get length(){return values.size},key(i:number){return [...values.keys()][i]??null},
+ getItem(k:string){return values.get(k)??null},
+ setItem(k:string,v:string){values.set(k,v);changed()},
+ removeItem(k:string){values.delete(k);changed()},
+ clear(){values.clear();changed()}
+ };
 }

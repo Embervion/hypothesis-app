@@ -1,5 +1,5 @@
 "use client";
-import {observeWorkspace,readStudies,recount,saveRecords,sameOutcome} from "../workspace";
+import {workspace,observeWorkspace,readStudies,recount,saveRecords,sameOutcome} from "../workspace";
 
 import {copyPlan,type Integrity} from "../integrity";
 import Link from "next/link";
@@ -210,7 +210,7 @@ const REVIEWER_PROFILES_KEY = "reviewer_profiles_v1";
 
 function loadReviewerProfiles(): ReviewerProfile[] {
   try {
-    const raw = localStorage.getItem(REVIEWER_PROFILES_KEY);
+    const raw = workspace().getItem(REVIEWER_PROFILES_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     return Array.isArray(parsed) ? parsed : [];
@@ -220,7 +220,7 @@ function loadReviewerProfiles(): ReviewerProfile[] {
 }
 
 function saveReviewerProfiles(profiles: ReviewerProfile[]) {
-  localStorage.setItem(REVIEWER_PROFILES_KEY, JSON.stringify(profiles));
+  workspace().setItem(REVIEWER_PROFILES_KEY, JSON.stringify(profiles));
 }
 
 function getOrCreateReviewerProfile(name: string): ReviewerProfile {
@@ -261,7 +261,7 @@ function getReviewWeight(profile: ReviewerProfile): number {
 
 function loadPredictorProfiles(): Record<string, PredictorProfile> {
   try {
-    const raw = localStorage.getItem(PREDICTOR_PROFILES_KEY);
+    const raw = workspace().getItem(PREDICTOR_PROFILES_KEY);
     if (!raw) return Object.create(null);
     const parsed = JSON.parse(raw);
     return parsed && typeof parsed === "object" ? Object.assign(Object.create(null),parsed) : Object.create(null);
@@ -271,7 +271,7 @@ function loadPredictorProfiles(): Record<string, PredictorProfile> {
 }
 
 function savePredictorProfiles(profiles: Record<string, PredictorProfile>) {
-  localStorage.setItem(PREDICTOR_PROFILES_KEY, JSON.stringify(profiles));
+  workspace().setItem(PREDICTOR_PROFILES_KEY, JSON.stringify(profiles));
 }
 
 function getOrCreatePredictorProfile(name: string): PredictorProfile {
@@ -1066,11 +1066,11 @@ export default function ExplorePage() {
 
     console.log("COLLABORATION REQUEST SUBMITTED");
 
-    // Load existing requests from localStorage
+    // Load existing requests from workspace()
     const requestsKey = "collaboration_requests_v1";
     let requests: any[] = [];
     try {
-      const raw = localStorage.getItem(requestsKey);
+      const raw = workspace().getItem(requestsKey);
       requests = raw ? JSON.parse(raw) : [];
     } catch {
       requests = [];
@@ -1087,13 +1087,13 @@ export default function ExplorePage() {
     };
 
     requests.push(newRequest);
-    localStorage.setItem(requestsKey, JSON.stringify(requests));
+    workspace().setItem(requestsKey, JSON.stringify(requests));
 
     // Reset form
     setCollaborationHypoId(null);
     setCollaborationTopic("");
     setCollaborationRequester("");
-    alert("Request saved in this browser. Review it in Profile.");
+    alert("Request saved in this workspace. Review it in Profile.");
   }
 
   return (
@@ -1101,7 +1101,7 @@ export default function ExplorePage() {
       {studyId?<header>
         <Link className="analysisLink" href="/explore">← All hypotheses</Link>
         <h1>{active?.title||"Study unavailable"}</h1>
-        <p>{active?(active.owner||"Local researcher")+" · Version "+(active.integrity?.versions.length||1)+" · "+new Date(active.createdAt).toLocaleDateString():"This record isn't saved in this browser."}</p>
+        <p>{active?(active.owner||"Local researcher")+" · Version "+(active.integrity?.versions.length||1)+" · "+new Date(active.createdAt).toLocaleDateString():"This record isn't saved in this workspace."}</p>
         {active&&<div className="record-tools"><Link href={"/analysis?study="+encodeURIComponent(active.id)}>Analysis & PDF</Link><Link href={"/profile#study-"+encodeURIComponent(active.id)}>Notebooks</Link>
         {items.filter(t=>t.id===active.parentId||t.parentId===active.id).map(t=><Link key={t.id} href={"/study?id="+encodeURIComponent(t.id)}>{t.id===active.parentId?"Parent":"Fork"} · {t.title}</Link>)}</div>}
       </header>:<>
@@ -1109,7 +1109,7 @@ export default function ExplorePage() {
         <div>
           <h1 className="text-3xl font-bold text-black">Explore hypotheses</h1>
           <p className="mt-2 text-gray-600">
-            Search and review research saved in this browser.
+            Search and review research saved in this workspace.
           </p>
         </div>
 
@@ -1420,6 +1420,7 @@ export default function ExplorePage() {
               {!studyId&&<Link href={"/study?id="+encodeURIComponent(h.id)}>Open study →</Link>}
               <button aria-pressed={!!h.bookmarked} onClick={()=>organize(h.id,t=>({bookmarked:!t.bookmarked}))}>{h.bookmarked?"★ Bookmarked":"☆ Bookmark"}</button>
               <Link href={"/compare?left="+encodeURIComponent(h.id)}>Compare</Link>
+              <Link href={"/account?study="+encodeURIComponent(h.id)}>Share study</Link>
               {!studyId&&<Link href={"/analysis?study="+encodeURIComponent(h.id)}>Analyze data & export report →</Link>}
               </div>
               <details className="shelf"><summary>Collections ({h.collections?.length||0})</summary>
@@ -2015,14 +2016,14 @@ export default function ExplorePage() {
                         {h.isPrivate ? " Make Public" : " Make Private"}
                       </button>
                       <span className="text-xs text-gray-600">
-                        {h.isPrivate ? "Hidden from Home and Discover. Anyone using this browser can still open it." : "Shown on Home and Discover in this browser."}
+                        {h.isPrivate ? "Hidden from Home and Discover. This is a workspace filter." : "Shown on Home and Discover in this workspace."}
                       </span>
                     </div>
 
                     {/* Local invitations (no email sent) (for private hypotheses) */}
                     {h.isPrivate && (
                       <div className="space-y-2 pt-2">
-                        <div className="text-xs font-semibold text-black">Local invitations (no email sent)</div>
+                        <div className="text-xs font-semibold text-black">Workspace invitations only. Use Share study to grant account access.</div>
                         <div className="flex gap-2">
                           <input
                             type="email"
@@ -2079,7 +2080,7 @@ export default function ExplorePage() {
                            Publish locally
                         </button>
                         <div className="text-xs text-gray-600 mt-2">
-                          Shows this study on Home and Discover. No data leaves the browser.
+                          Shows this study on Home and Discover. Does not share with other accounts.
                         </div>
                       </div>
                     )}
@@ -2566,6 +2567,7 @@ export default function ExplorePage() {
         <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 z-50">
           <div className="bg-gray-100 rounded-lg border border-paper-border p-6 max-w-md w-full">
             <h3 className="text-lg font-semibold mb-4"> Request to Collaborate</h3>
+            <p>This request stays in your workspace. Use Share study for access across accounts.</p>
 
             <div className="space-y-4">
               <div>

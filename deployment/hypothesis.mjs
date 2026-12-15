@@ -34,7 +34,7 @@ article,footer{border-top:1px solid #cbd9e8;padding:24px 0}footer{font-size:14px
 <article><small>02 / Analysis</small><h2>Examine the data</h2><p>Import CSV or Excel measurements. Plot variables and inspect means, spread and confidence intervals.</p></article>
 <article><small>03 / Review</small><h2>Compare findings</h2><p>Read studies side by side, check supporting and conflicting evidence, and export a PDF report with references.</p></article>
 </section></main>
-<footer><p>No account required. Your research stays in this browser. Use Profile to back it up before changing devices or clearing browser data.</p><a href="https://fevdanlabs.com/">Fevden Labs ↗</a></footer>
+<footer><p>Guest studies stay in this browser. Sign in for cloud storage and shared studies, or export a backup in Profile.</p><a href="https://fevdanlabs.com/">Fevden Labs ↗</a></footer>
 </body></html>`;
 
 export default {

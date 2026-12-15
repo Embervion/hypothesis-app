@@ -1,5 +1,5 @@
 "use client";
-import {observeWorkspace,readStudies,recount,saveRecords,sameOutcome} from "../workspace";
+import {workspace,observeWorkspace,readStudies,recount,saveRecords,sameOutcome} from "../workspace";
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
@@ -44,7 +44,7 @@ const FIELDS_OF_INTEREST = {
 
 function loadHypotheses(): Hypothesis[] {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const raw = workspace().getItem(STORAGE_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     return Array.isArray(parsed) ? parsed : [];
@@ -335,7 +335,7 @@ export default function DiscoverPage() {
 
           <h3 className="text-2xl font-bold text-gray-900 mb-2">No hypotheses to discover yet</h3>
           <p className="text-gray-600 mb-6">
-            New hypotheses saved in this browser will appear here.
+            New hypotheses saved in this workspace will appear here.
           </p>
           <Link
             href="/new"

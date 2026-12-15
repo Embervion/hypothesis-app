@@ -1,5 +1,5 @@
 "use client";
-import {observeWorkspace,readStudies,recount,saveRecords,sameOutcome} from "../workspace";
+import {workspace,observeWorkspace,readStudies,recount,saveRecords,sameOutcome} from "../workspace";
 
 import {copyPlan,type Integrity} from "../integrity";
 import {BackupPanel} from "../BackupPanel";
@@ -153,7 +153,7 @@ function saveHypotheses(items: Hypothesis[]) {
 
 function loadNotebooks(): Notebook[] {
   try {
-    const raw = localStorage.getItem(NOTEBOOKS_KEY);
+    const raw = workspace().getItem(NOTEBOOKS_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     return Array.isArray(parsed) ? parsed : [];
@@ -163,7 +163,7 @@ function loadNotebooks(): Notebook[] {
 }
 
 function saveNotebooks(items: Notebook[]) {
-  localStorage.setItem(NOTEBOOKS_KEY, JSON.stringify(items));
+  workspace().setItem(NOTEBOOKS_KEY, JSON.stringify(items));
 }
 
 function addChangeToHistory(
@@ -292,7 +292,7 @@ export default function ProfilePage() {
     // Load collaboration requests
     const requestsKey = "collaboration_requests_v1";
     try {
-      const raw = localStorage.getItem(requestsKey);
+      const raw = workspace().getItem(requestsKey);
       const requests = raw ? JSON.parse(raw) : [];
       setCollaborationRequests(requests.filter((r: any) => r.status === "pending" && studies.some(h=>h.id===r.hypothesisId)));
     } catch {
@@ -483,10 +483,10 @@ export default function ProfilePage() {
       r.id === requestId ? { ...r, status: accepted ? "accepted" : "denied" } : r
     );
 
-    // Also update all requests in localStorage
+    // Also update all requests in workspace()
     let allRequests: any[] = [];
     try {
-      const raw = localStorage.getItem(requestsKey);
+      const raw = workspace().getItem(requestsKey);
       allRequests = raw ? JSON.parse(raw) : [];
     } catch {}
 
@@ -494,7 +494,7 @@ export default function ProfilePage() {
       r.id === requestId ? { ...r, status: accepted ? "accepted" : "denied" } : r
     );
 
-    localStorage.setItem(requestsKey, JSON.stringify(updatedAll));
+    workspace().setItem(requestsKey, JSON.stringify(updatedAll));
 
     // If accepted, create a shared hypothesis and shared notebook on both accounts
     if (accepted && request) {
@@ -564,7 +564,7 @@ export default function ProfilePage() {
     setCollaborationRequests(updated.filter((r) => r.status === "pending"));
 
     if (accepted) {
-      alert(`Collaboration accepted! A local study and notebook were created in this browser.`);
+      alert(`Collaboration accepted! A local study and notebook were created in this workspace.`);
     }
   }
 
@@ -631,7 +631,7 @@ export default function ProfilePage() {
         </div>
       </div>
 
-      <div className="record-tools"><Link href="/explore?scope=saved">Bookmarks</Link><Link href="/compare">Compare studies</Link></div>
+      <div className="record-tools"><Link href="/explore?scope=saved">Bookmarks</Link><Link href="/account">Account & shared studies</Link><Link href="/compare">Compare studies</Link></div>
       <BackupPanel/>
       {/* Animated Stats Grid */}
       {/* eslint-disable-next-line @next/next/no-inline-styles */}

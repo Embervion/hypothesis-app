@@ -402,7 +402,7 @@ export default function NewPage() {
       catch {return alert("Save as a regular record if you have entered data, a chart or an article. Preregistration requires a plan without results.")}
     }
 
-    // Save to localStorage
+    // Save to workspace()
     let existing;
     try{existing=loadHypotheses()}catch{return alert("Saved records could not be read. No changes made.")}
 
@@ -444,7 +444,7 @@ export default function NewPage() {
             <span className="text-3xl">✓</span>
             <div>
               <div className="font-bold text-white">Hypothesis saved!</div>
-              <a href={"/explore/?id="+encodeURIComponent(savedId)} className="text-sm text-emerald-200 hover:text-emerald-100 underline">
+              <a href={"/study/?id="+encodeURIComponent(savedId)} className="text-sm text-emerald-200 hover:text-emerald-100 underline">
                 View it in Explore →
               </a>
             </div>
@@ -481,7 +481,7 @@ export default function NewPage() {
           </div>
           {currentUser && (
             <div className="px-4 py-2 rounded-lg bg-blue-500/20 border border-blue-400/30 text-sm text-blue-100">
-              Hide from Home and Discover on this browser. Local label: <strong>{currentUser}</strong>
+              Hide from Home and Discover in this workspace. Local label: <strong>{currentUser}</strong>
             </div>
           )}
         </div>
@@ -1021,7 +1021,7 @@ export default function NewPage() {
             </div>
           </button>
           <p className="text-xs text-white/60 text-center mt-3">
-            Your method will be locked and timestamped. Data stays in this browser.
+            Your method will be locked and timestamped. Saved to your current workspace.
           </p>
         </div>
       </form>

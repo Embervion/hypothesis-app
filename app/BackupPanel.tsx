@@ -1,4 +1,5 @@
 "use client";
+import {workspace} from "./workspace";
 import { useState } from "react";
 import {
   exportBackup,
@@ -15,7 +16,7 @@ export function downloadFile(name: string, content: string, type: string) {
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 }
 function downloadBackup(prefix: string) {
-  const data = exportBackup(localStorage);
+  const data = exportBackup(workspace());
   downloadFile(
     prefix + data.savedAt.replace(/:/g, "-") + ".json",
     JSON.stringify(data),
@@ -67,7 +68,7 @@ export function BackupPanel() {
                 if (f.size > 32 * 1024 * 1024)
                   throw Error("Backup exceeds 32 MB.");
                 const file = parseBackup(await f.text());
-                preview({ file, previous: snapshot(localStorage) });
+                preview({ file, previous: snapshot(workspace()) });
               } catch (err) {
                 status(String(err));
               } finally {
@@ -85,28 +86,28 @@ export function BackupPanel() {
             {pending.file.records.notebooks_v1.length} notebooks
           </p>
           <p>
-            Restoring replaces all local Hypothesis research. A backup of your
+            Restoring replaces research in the current workspace. A backup of your
             current records will download before replacement.
           </p>
           <button
             onClick={() => {
               if (
                 !confirm(
-                  "Replace all Hypothesis research in this browser with the previewed backup?",
+                  "Replace all research in this workspace with the previewed backup?",
                 )
               )
                 return;
               try {
                 downloadBackup("Hypothesis-before-restore-");
-                restore(localStorage, pending.file, pending.previous);
-                location.reload();
+                restore(workspace(), pending.file, pending.previous);
+                window.dispatchEvent(new Event("pageshow")); preview(undefined); status("Workspace restored.");
               } catch (err) {
                 status(String(err));
                 preview(undefined);
               }
             }}
           >
-            Replace local research
+            Replace workspace research
           </button>
           <button onClick={() => preview(undefined)}>Cancel</button>
         </div>
