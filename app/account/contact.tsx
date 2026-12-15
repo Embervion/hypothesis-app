@@ -1,7 +1,13 @@
 "use client";
 import { useEffect, useState } from "react";
 import { useAccount } from "./provider";
-import { hintKey, maskEmail } from "./email";
+import {
+  hintKey,
+  maskEmail,
+  validateEmail,
+  emailLimit,
+  emailWait,
+} from "./email";
 import { db } from "./client";
 import type { Run } from "./research";
 
@@ -52,12 +58,14 @@ export function Contact({ run }: { run: Run }) {
               email = String(new FormData(form).get("email")).trim();
             run(async () => {
               say("");
+              validateEmail(email);
               if (email.toLowerCase() === user.email?.toLowerCase())
                 throw Error("Enter a different email address.");
               const { error } = await db.auth.updateUser(
                 { email },
                 { emailRedirectTo: location.origin + "/account/" },
               );
+              if (emailLimit(error)) throw Error(emailWait);
               if (error) throw error;
               localStorage.removeItem(hintKey);
               save("");

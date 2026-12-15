@@ -5,7 +5,12 @@ import { useAccount } from "./provider";
 import { ResearchCloud } from "./research";
 import "./style.css";
 import { ForgottenEmail } from "./contact";
-import { matchingPassword } from "./email";
+import {
+  matchingPassword,
+  validateEmail,
+  emailLimit,
+  emailWait,
+} from "./email";
 
 export default function AccountPage() {
   const { user, locked, recovery, finish, pending } = useAccount();
@@ -29,6 +34,11 @@ export default function AccountPage() {
     try {
       await job();
     } catch (e) {
+      if (emailLimit(e)) {
+        delay(60);
+        say(emailWait);
+        return;
+      }
       say(e instanceof Error ? e.message : "Request failed. Please try again.");
     } finally {
       working(false);
@@ -45,7 +55,8 @@ export default function AccountPage() {
     const t = setTimeout(() => delay((n) => n - 1), 1000);
     return () => clearTimeout(t);
   }, [cooldown]);
-  const sending = (reset || resend) && cooldown > 0;
+  const sending =
+    (reset || resend || mode === "Create account") && cooldown > 0;
   function switchMode(next: string) {
     change(next);
     say("");
@@ -87,6 +98,7 @@ export default function AccountPage() {
                     password = String(f.get("password"));
                   void run(async () => {
                     if (sending) return;
+                    validateEmail(email);
                     if (resend) {
                       const { error } = await db.auth.resend({
                         type: "signup",
@@ -189,7 +201,7 @@ export default function AccountPage() {
                 )}
                 <button className="primary" disabled={busy || sending}>
                   {sending
-                    ? "Try again in " + cooldown + "s"
+                    ? "Please wait " + cooldown + "s"
                     : reset
                       ? "Send reset email"
                       : resend
