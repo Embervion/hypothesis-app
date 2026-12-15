@@ -79,6 +79,24 @@ export function Billing() {
         Test subscriptions only. No real charges. All research tools remain
         available while we evaluate pricing.
       </p>
+      <details>
+        <summary>Proposed plans and features</summary>
+        <p>
+          <strong>Free</strong> · Existing research tools, templates, history,
+          descriptive statistics, PDF reports, citations, backups, sync and
+          private study rooms.
+        </p>
+        <p>
+          <strong>Pro preview</strong> · Experiment designer, regression,
+          one-way ANOVA, hypothesis maps and manuscript drafts. Available to
+          everyone during testing.
+        </p>
+        <p>
+          <strong>Organization roadmap</strong> · Shared seats, administration,
+          assignments and formal peer reviews are planned. Business checkout
+          below tests one account only.
+        </p>
+      </details>
       {outcome === "cancel" && <p>Checkout canceled.</p>}
       {outcome === "success" && !state?.pro && (
         <p>Waiting for Stripe confirmation. Refresh status shortly.</p>

@@ -61,6 +61,12 @@ const study = z.looseObject({
     .object({
       owner: str,
       parentId: str,
+      connections: z.array(
+        z.object({
+          target: id,
+          relation: z.enum(["Supports", "Contradicts", "Depends on"]),
+        }),
+      ),
       bookmarked: flag,
       collections: strings,
       collaborators: strings,

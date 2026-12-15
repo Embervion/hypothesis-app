@@ -16,3 +16,15 @@ Worker variables for the Embervion LLC sandbox
 Keep STRIPE_SECRET_KEY (test only), STRIPE_WEBHOOK_SECRET and SUPABASE_SECRET_KEY in the server secret store. Keep billing disabled on static previews. Before testing on the app host, configure the sandbox customer portal and register /api/billing/webhook for customer.subscription.created, customer.subscription.updated, customer.subscription.deleted, invoice.paid and invoice.payment_failed. Test checkout, renewal, failed payment and cancellation with a verified test account. Check Supabase Auth redirect allowlists for /account/ and /account/?reset=1 and verify email delivery through SMTP.
 
 The sandbox has a fictional address and no tax registrations. Before accepting payments confirm applicable permits, product classifications and tax settings. Live billing requires separate configuration and review. No website deployment is part of this phase.
+
+## Phase 8 feature allocation
+
+All tools remain accessible during the preview. Sign-in is still required for account features. Existing users keep their research and exports.
+
+| Proposed tier | Scope | Status |
+| --- | --- | --- |
+| Free | Guest workspace, core studies and forks, preregistration, revisions, evidence, templates, charts, descriptive statistics, comparisons, PDF reports, citations, import, export, backups, account sync and private rooms with notes | Existing |
+| Pro | Guided experiment design, simple linear regression, one-way ANOVA, annotated study map and manuscript generation | Open preview |
+| Organization | Pro plus central administration, seat management, assignments, formal review and consolidated billing | Future work |
+
+The Organization option in sandbox checkout is a single business-use license. No organization bundle is for sale. Keep the price per seat and any bundle discount undecided until a team pilot. Validate willingness to pay using voluntary interviews about which tools saved researchers time. Before gating features, enforce access on the server and preserve read access to earlier work.

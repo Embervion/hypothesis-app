@@ -105,3 +105,104 @@
 .analysis .recharts-wrapper {
   font-size: 12px;
 }
+.analysis .modelGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
+  gap: 10px;
+  margin: 20px 0;
+  font-variant-numeric: tabular-nums;
+}
+.modelGrid span,
+.branch,
+.network strong {
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  overflow-wrap: anywhere;
+}
+.modelGrid span {
+  background: color-mix(in srgb, var(--blue) 6%, transparent);
+}
+.analysis .draft {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font:
+    16px/1.7 Georgia,
+    serif;
+  margin-top: 24px;
+  border-top: 1px solid var(--line);
+  padding: 20px 0;
+}
+.network {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  align-items: center;
+  gap: 32px;
+  margin: 24px 0;
+}
+.network strong,
+.branch {
+  position: relative;
+}
+.network strong {
+  background: #175aab;
+  color: white;
+}
+.network strong:after,
+.branch:before {
+  content: "";
+  position: absolute;
+  width: 17px;
+  height: 2px;
+  top: 50%;
+  background: var(--blue);
+}
+.network strong:after {
+  right: -18px;
+}
+.branch:before {
+  left: -18px;
+}
+.network > div {
+  border-left: 2px solid var(--blue);
+  margin-left: -16px;
+  padding-left: 16px;
+}
+.branch + .branch {
+  margin-top: 12px;
+}
+.branch a,
+.branch small {
+  display: block;
+  margin: 5px 0;
+}
+.analysis .branch button {
+  font-size: 12px;
+  padding: 5px;
+}
+@media (max-width: 540px) {
+  .network {
+    display: block;
+  }
+  .network strong {
+    display: block;
+  }
+  .network strong:after {
+    display: none;
+  }
+  .network > div {
+    margin-left: 12px;
+    padding-top: 12px;
+  }
+}
+.analysis .branch button.mapLink {
+  display: block;
+  font-size: 15px;
+  text-align: left;
+  overflow-wrap: anywhere;
+  max-width: 100%;
+  margin: 8px 0;
+  border: none;
+  color: var(--blue);
+  padding: 4px 0;
+}

@@ -110,3 +110,30 @@ test().catch((e) => {
   console.error(e);
   process.exitCode = 1;
 });
+
+// Reference values from scipy.stats.linregress and the F(2,6) survival function.
+const {fit, manuscript} = require("../app/analysis/models.ts");
+const sample=(rows)=>({name:"Trial",version:2,columns:["x","y"],rows:rows.map(r=>r.map(String))});
+const d=sample([[1,2],[2,4],[3,5],[4,4],[5,5],["NA",88],[7,""]]);
+const m=fit(d,0,1,false,95);
+close(m.slope,.6);
+close(m.intercept,2.2);
+close(m.r2,.6);
+close(m.p,.12402706265755445);
+assert.equal(m.excluded,2);
+assert.throws(()=>fit(d,0,0,false,95));
+assert.throws(()=>fit(sample([[1,2],[1,3],[1,4]]),0,1,false,95));
+assert.equal(fit(sample([[1,2],[2,4],[3,6]]),0,1,false,95).p,null);
+const groups=sample([["A",1],["A",2],["A",3],["B",4],["B",5],["B",6],["C",7],["C",8],["C",9],["",6]]);
+const testF=fit(groups,0,1,true,95);
+close(testF.f,27);
+close(testF.p,.001);
+assert.equal(testF.excluded,1);
+assert.throws(()=>fit(d,0,1,true,95));
+assert.throws(()=>fit(sample([[1,2],[1,2],[2,3],[2,3]]),0,1,true,95));
+const draft=manuscript(a.example,d,95);
+assert.match(draft,/SIMULATED EXAMPLE/);
+assert.match(draft,/Trial · data v2/);
+assert.match(draft,/No result recorded/);
+assert.match(draft,/y · n = 6/);
+console.log("PASS regression, ANOVA, draft provenance, exclusions and invalid inputs");

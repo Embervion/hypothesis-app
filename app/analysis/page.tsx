@@ -1,4 +1,5 @@
 "use client";
+import { Models, Network, Draft } from "./tools";
 import { useEffect, useState, useMemo } from "react";
 import Link from "next/link";
 import {
@@ -524,6 +525,11 @@ function Comparison({ studies, level }: { studies: Trial[]; level: number }) {
   );
 }
 export default function Analysis() {
+  const [tab, T] = useState("Data & statistics");
+  function selectStudy(id: string) {
+    pick(id);
+    window.history.replaceState(null, "", "?study=" + encodeURIComponent(id));
+  }
   const [items, set] = useState<Trial[]>([]),
     [id, pick] = useState(""),
     [problem, error] = useState("");
@@ -560,17 +566,7 @@ export default function Analysis() {
       {problem && <p role="alert">{problem}</p>}
       <label>
         Study
-        <select
-          value={s.id}
-          onChange={(e) => {
-            pick(e.target.value);
-            window.history.replaceState(
-              null,
-              "",
-              "?study=" + encodeURIComponent(e.target.value),
-            );
-          }}
-        >
+        <select value={s.id} onChange={(e) => selectStudy(e.target.value)}>
           {[...items, example].map((t) => (
             <option key={t.id} value={t.id}>
               {t === example ? "Example · " : ""}
@@ -579,11 +575,22 @@ export default function Analysis() {
           ))}
         </select>
       </label>
-      <Workspace key={s.id} s={s} items={items} set={set} />
+      <Workspace
+        tab={tab}
+        T={T}
+        selectStudy={selectStudy}
+        key={s.id}
+        s={s}
+        items={items}
+        set={set}
+      />
     </main>
   );
 }
 function Workspace({
+  tab,
+  T,
+  selectStudy,
   s,
   items,
   set,
@@ -591,9 +598,11 @@ function Workspace({
   s: Trial;
   items: Trial[];
   set: (list: Trial[]) => void;
+  tab: string;
+  T: (tab: string) => void;
+  selectStudy: (id: string) => void;
 }) {
   const [level, L] = useState(95),
-    [tab, T] = useState("Data & statistics"),
     [choice, D] = useState(""),
     [message, M] = useState(""),
     [busy, B] = useState(false);
@@ -679,7 +688,14 @@ function Workspace({
         </button>
       </div>
       <div className="row switch">
-        {["Data & statistics", "Replications", "References"].map((t) => (
+        {[
+          "Data & statistics",
+          "Models",
+          "Replications",
+          "References",
+          "Map",
+          "Manuscript",
+        ].map((t) => (
           <button
             key={t}
             aria-pressed={tab === t}
@@ -693,7 +709,17 @@ function Workspace({
         ))}
       </div>
       <div role="status">{message}</div>
-      {tab === "Replications" ? (
+      {tab === "Models" ? (
+        data ? (
+          <Models key={data.id} data={data} level={level} download={download} />
+        ) : (
+          <p>Import measurements under Data &amp; statistics first.</p>
+        )
+      ) : tab === "Map" ? (
+        <Network selectStudy={selectStudy} s={s} items={items} save={save} />
+      ) : tab === "Manuscript" ? (
+        <Draft s={s} data={data} level={level} download={download} />
+      ) : tab === "Replications" ? (
         <Comparison studies={items} level={level} />
       ) : tab === "References" ? (
         s === example ? (

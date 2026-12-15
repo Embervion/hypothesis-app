@@ -27,6 +27,10 @@ export type Trial = Omit<
 > & {
   id: string;
   parentId?: string;
+  connections?: {
+    target: string;
+    relation: "Supports" | "Contradicts" | "Depends on";
+  }[];
   isPrivate?: boolean;
   resultVersion?: number;
   datasets?: Dataset[];

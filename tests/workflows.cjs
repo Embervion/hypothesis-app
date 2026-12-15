@@ -42,6 +42,7 @@ const submit=()=>act('handleSubmit',{preventDefault(){}});
 async function run(){
  visit('new');
  for(const t of ['clinical','survey','physics','behavioral','software']){act('applyTemplate',t);assert.ok(api.claim&&api.method);act('clearTemplate');assert.equal(api.claim,'')}
+ set({method:"Prior steps",design:{"Independent variable":"length","Sampling plan":"20 readings"}});act("insertDesign");assert.equal(api.method,"Prior steps\n\nIndependent variable — length\nSampling plan — 20 readings");assert.deepEqual(api.design,{});
  for(const chartType of ['bar','line','pie']){
  set({criteria:{...modules['../integrity'].blankCriteria,rationale:'prior observations',expected:'value above 5',falsifier:'value at most 5'},chartType,title:chartType==='bar'?'QA':chartType,claim:'claim',method:'method',authorName:'Tester',colInput:'time'});
  act('handleAddColumn');set({rowInputs:['12']});act('handleAddTableRow');set({colInput:'result'});act('handleAddColumn');
@@ -104,13 +105,28 @@ async function run(){
  visit('explore');assert.ok(label(view).includes('Analysis & PDF'));assert.ok(!label(view).includes('Clear all'));
  modules['next/navigation'].useSearchParams=()=>new URLSearchParams();
  visit('explore');
+ modules['./models']={};modules['./data']={example:{}};
+ const {Network}=compile('app/analysis/tools.tsx');
+ const [left,right]=read();
+ let focus=left.id;
+ current=()=>Network({s:read().find(t=>t.id===focus),items:read(),selectStudy:id=>{focus=id},save:edit=>{
+   utils.saveRecords(read().map(t=>t.id===focus?{...t,...edit(t)}:t));return true;
+ }});
+ slots=[];mount=true;draw();
+ const selectTarget=()=>{nodes(view).filter(n=>n.type==='select')[1].props.onChange({target:{value:right.id}});draw()};
+ selectTarget();click('Save connection');
+ assert.deepEqual(read()[0].connections,[{target:right.id,relation:'Supports'}]);
+ click(right.title);assert.equal(focus,right.id);assert.ok(label(view).includes('← Supports'));
+ focus=left.id;draw();click('Remove outgoing link');assert.deepEqual(read()[0].connections,[]);
+ selectTarget();click('Save connection');visit('explore');
+ console.log('PASS map navigation, directed links, removal and persistence');
  const exported=backup.exportBackup(storage);
  const restored=backup.parseBackup(JSON.stringify(exported));
  assert.deepEqual(restored,exported);
  assert.ok(restored.records.hypotheses_v1.find(h=>h.id===target).bookmarked);
  assert.ok(restored.records.notebooks_v1.length);
  assert.throws(()=>backup.parseBackup('not json'));
- for(const mutate of [x=>x.version=2,x=>x.records.extra='bad',x=>x.records.hypotheses_v1.push(x.records.hypotheses_v1[0]),x=>x.records.hypotheses_v1[0].integrity.versions=[],x=>x.records.hypotheses_v1[0].linkedPapers=[{id:'1',title:'bad',authors:[],doi:'',paperUrl:'javascript:bad'}]]){
+ for(const mutate of [x=>x.records.hypotheses_v1[0].connections[0].relation="invalid",x=>x.version=2,x=>x.records.extra='bad',x=>x.records.hypotheses_v1.push(x.records.hypotheses_v1[0]),x=>x.records.hypotheses_v1[0].integrity.versions=[],x=>x.records.hypotheses_v1[0].linkedPapers=[{id:'1',title:'bad',authors:[],doi:'',paperUrl:'javascript:bad'}]]){
  const bad=structuredClone(restored);mutate(bad);assert.throws(()=>backup.parseBackup(JSON.stringify(bad)));
  }
  const mock=new Map([['unrelated','untouched'],['hypotheses_v1','[]']]);
