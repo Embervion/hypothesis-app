@@ -1,0 +1,5 @@
+export const examples=[
+ {field:'Neuroscience',title:'Sleep and memory consolidation',claim:'Spaced learning before sleep improves next-day recall compared with a single study session.',method:'Randomly assign participants to two equal study schedules with the same total study time. Space the sessions for one group. Compare changes in word recall from the evening to the following morning.'},
+ {field:'Physics',title:'Viscosity and oscillation damping',claim:'A pendulum loses amplitude more quickly in fluids with higher viscosity.',method:'Use the same pendulum and release angle in a series of fluids at a constant temperature. Record peak displacement over time and compare fitted decay rates across repeated trials.'},
+ {field:'Genetics',title:'Light exposure and gene expression',claim:'Longer periods of daylight alter the expression of flowering genes in Arabidopsis.',method:'Grow genetically matched plants under two daylight schedules with equal daily light exposure. Compare flowering time and expression measurements at matched developmental stages.'}
+];

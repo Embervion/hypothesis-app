@@ -3,10 +3,11 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "next dev",
-    "build": "next build",
+    "build": "node preview.mjs",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "build:next": "next build",
+    "dev:next": "next dev"
   },
   "dependencies": {
     "@radix-ui/react-dialog": "^1.1.15",

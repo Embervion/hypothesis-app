@@ -1,9 +1,10 @@
 "use client";
+import {observeWorkspace,readStudies,recount,saveRecords,sameOutcome} from "../workspace";
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { useAuth } from "../../components/auth-context";
+
 import {
   BarChart,
   Bar,
@@ -85,7 +86,7 @@ type MetaAnalysis = {
   varianceAnalysis: {
     standardDeviation: number;
     variance: number;
-    heterogeneityIndex: number; // I² statistic (0-100%), high = inconsistent results
+    heterogeneityIndex: number; // relative standard deviation (%)
   };
   failureConditions: string[]; // Synthesized conditions where hypothesis fails
   strengthOfEvidence: "very-weak" | "weak" | "moderate" | "strong" | "very-strong";
@@ -188,19 +189,12 @@ type Hypothesis = {
 const STORAGE_KEY = "hypotheses_v1";
 const PREDICTOR_PROFILES_KEY = "predictor_profiles_v1";
 
-function loadHypotheses(): Hypothesis[] {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
+function loadHypotheses():Hypothesis[]{
+  try{return readStudies<Hypothesis>()}catch{return []}
 }
 
 function saveHypotheses(items: Hypothesis[]) {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(items));
+  saveRecords(items);
 }
 
 const REVIEWER_PROFILES_KEY = "reviewer_profiles_v1";
@@ -223,7 +217,7 @@ function saveReviewerProfiles(profiles: ReviewerProfile[]) {
 function getOrCreateReviewerProfile(name: string): ReviewerProfile {
   const profiles = loadReviewerProfiles();
   let profile = profiles.find(p => p.name.toLowerCase() === name.toLowerCase());
-  
+
   if (!profile) {
     profile = {
       id: Date.now().toString(),
@@ -239,7 +233,7 @@ function getOrCreateReviewerProfile(name: string): ReviewerProfile {
     profiles.push(profile);
     saveReviewerProfiles(profiles);
   }
-  
+
   return profile;
 }
 
@@ -259,9 +253,9 @@ function getReviewWeight(profile: ReviewerProfile): number {
 function loadPredictorProfiles(): Record<string, PredictorProfile> {
   try {
     const raw = localStorage.getItem(PREDICTOR_PROFILES_KEY);
-    if (!raw) return {};
+    if (!raw) return Object.create(null);
     const parsed = JSON.parse(raw);
-    return typeof parsed === "object" ? parsed : {};
+    return parsed && typeof parsed === "object" ? Object.assign(Object.create(null),parsed) : Object.create(null);
   } catch {
     return {};
   }
@@ -273,9 +267,9 @@ function savePredictorProfiles(profiles: Record<string, PredictorProfile>) {
 
 function getOrCreatePredictorProfile(name: string): PredictorProfile {
   const profiles = loadPredictorProfiles();
-  const normalizedName = name.toLowerCase();
-  
-  if (!profiles[normalizedName]) {
+  const normalizedName = name.trim().toLowerCase();
+
+  if (!Object.hasOwn(profiles,normalizedName)) {
     profiles[normalizedName] = {
       name,
       totalPredictions: 0,
@@ -286,7 +280,7 @@ function getOrCreatePredictorProfile(name: string): PredictorProfile {
     };
     savePredictorProfiles(profiles);
   }
-  
+
   return profiles[normalizedName];
 }
 
@@ -298,12 +292,12 @@ function calculateAccuracyScore(profile: PredictorProfile): number {
 function calculateDecayFactor(lastActivityDate: string, currentDate: Date = new Date()): number {
   const lastActivity = new Date(lastActivityDate);
   const daysSinceActivity = (currentDate.getTime() - lastActivity.getTime()) / (1000 * 60 * 60 * 24);
-  
+
   // Decay formula: 1 - (days / (days + half-life))
   // Half-life = 90 days (reputation halves after 3 months of inactivity)
   const halfLife = 90;
   const decayFactor = 1 - (daysSinceActivity / (daysSinceActivity + halfLife));
-  
+
   // Minimum floor: reputation decays to 20% of original after very long inactivity
   return Math.max(0.2, Math.min(1, decayFactor));
 }
@@ -334,10 +328,10 @@ function getEffectivePredictorScore(profile: PredictorProfile): number {
 
 function updatePredictorAccuracy(name: string, isCorrect: boolean) {
   const profiles = loadPredictorProfiles();
-  const normalizedName = name.toLowerCase();
+  const normalizedName = name.trim().toLowerCase();
   const now = new Date().toISOString();
-  
-  if (!profiles[normalizedName]) {
+
+  if (!Object.hasOwn(profiles,normalizedName)) {
     profiles[normalizedName] = {
       name,
       totalPredictions: 1,
@@ -355,7 +349,7 @@ function updatePredictorAccuracy(name: string, isCorrect: boolean) {
     profiles[normalizedName].lastPredictionDate = now;
     profiles[normalizedName].decayFactor = 1; // Reset to full on new activity
   }
-  
+
   savePredictorProfiles(profiles);
   return profiles[normalizedName];
 }
@@ -366,28 +360,28 @@ function calculateBadges(hypothesis: Hypothesis): HypothesisBadge[] {
   const downvotes = hypothesis.downvotes ?? 0;
   const forkCount = hypothesis.forkCount ?? 0;
   const totalVotes = upvotes + downvotes;
-  
+
   // Popular: High engagement and net positive sentiment
   // Threshold: 5+ net upvotes OR (3+ upvotes AND upvote ratio > 70%)
   const upvoteRatio = totalVotes > 0 ? (upvotes / totalVotes) * 100 : 0;
   if ((upvotes - downvotes >= 5) || (upvotes >= 3 && upvoteRatio > 70)) {
     badges.push("popular");
   }
-  
+
   // Reproducible: Multiple independent forks (attempts to verify)
   // Threshold: 3+ forks with verify/disprove reason
   const verificationForks = forkCount >= 3;
   if (verificationForks) {
     badges.push("reproducible");
   }
-  
+
   // Controversial but Replicable: High downvotes + evidence of replication
   // Threshold: (2+ downvotes AND 3+ forks) to show it's contested but people are testing it
   // This prevents echo chambers and surfaces rigorous debate
   if (downvotes >= 2 && forkCount >= 3) {
     badges.push("controversial");
   }
-  
+
   return badges;
 }
 
@@ -395,33 +389,29 @@ function calculateMetaAnalysis(replications: ReplicationResult[]): MetaAnalysis 
   const totalReplications = replications.length;
   const successfulReplications = replications.filter(r => r.outcomeConfirmed).length;
   const replicationRate = totalReplications > 0 ? (successfulReplications / totalReplications) * 100 : 0;
-  
+
   // Calculate mean and variance of effect sizes
   const effectSizes = replications.filter(r => r.effectSize !== undefined).map(r => r.effectSize!);
   const meanEffectSize = effectSizes.length > 0 ? effectSizes.reduce((a, b) => a + b) / effectSizes.length : 0;
-  
+
   // Calculate standard deviation and variance
-  const variance = effectSizes.length > 0 
+  const variance = effectSizes.length > 0
     ? effectSizes.reduce((sum, val) => sum + Math.pow(val - meanEffectSize, 2), 0) / effectSizes.length
     : 0;
   const standardDeviation = Math.sqrt(variance);
-  
-  // Heterogeneity Index (I²) - measures consistency across replications
-  // High I² (>75%) = high heterogeneity = inconsistent results
-  // Low I² (<25%) = low heterogeneity = consistent results
-  const heterogeneityIndex = effectSizes.length > 1
-    ? Math.min(100, Math.max(0, ((standardDeviation / meanEffectSize) * 100))) // Simplified I²
-    : 0;
-  
+
+  // Legacy storage field contains a coefficient of variation, not an I-squared statistic.
+  const heterogeneityIndex = meanEffectSize>0 ? standardDeviation / meanEffectSize * 100 : 0;
+
   // Calculate 95% confidence interval using standard error
-  const standardError = standardDeviation / Math.sqrt(totalReplications);
+  const standardError = effectSizes.length ? standardDeviation / Math.sqrt(effectSizes.length) : 0;
   const marginOfError = 1.96 * standardError; // 95% CI
   const confidenceInterval = {
     lower: Math.max(0, meanEffectSize - marginOfError),
     upper: Math.min(1, meanEffectSize + marginOfError),
     confidence: 95,
   };
-  
+
   // Determine strength of evidence
   let strengthOfEvidence: "very-weak" | "weak" | "moderate" | "strong" | "very-strong";
   if (replicationRate >= 85 && meanEffectSize >= 0.6) {
@@ -435,14 +425,14 @@ function calculateMetaAnalysis(replications: ReplicationResult[]): MetaAnalysis 
   } else {
     strengthOfEvidence = "very-weak";
   }
-  
+
   // Extract failure conditions from notes in unsuccessful replications
   const failureConditions = replications
     .filter(r => !r.outcomeConfirmed && r.notes)
     .map(r => r.notes!)
     .filter((note, idx, arr) => arr.indexOf(note) === idx) // Remove duplicates
     .slice(0, 5); // Top 5 conditions
-  
+
   return {
     totalReplications,
     successfulReplications,
@@ -464,7 +454,7 @@ function updateMetaAnalysisIfNeeded(hypothesis: Hypothesis): Hypothesis {
   if (!hypothesis.replications || hypothesis.replications.length < 20) {
     return hypothesis;
   }
-  
+
   return {
     ...hypothesis,
     metaAnalysis: calculateMetaAnalysis(hypothesis.replications),
@@ -479,37 +469,19 @@ function addChangeToHistory(
   if (!hypothesis.changeHistory) {
     hypothesis.changeHistory = [];
   }
-  
+
   const newChange = {
     id: Date.now().toString(),
     author,
     action,
     timestamp: new Date().toISOString(),
   };
-  
+
   hypothesis.changeHistory.push(newChange);
   return hypothesis;
 }
 
 // Private sandbox mode helper functions
-function canAccessHypothesis(hypothesis: Hypothesis, userEmail: string): boolean {
-  if (!hypothesis.isPrivate) return true; // Public hypothesis visible to all
-  if (!userEmail) return false; // Must be logged in to view private
-  
-  // Owner can always access
-  if (hypothesis.owner === userEmail) return true;
-  
-  // Collaborators can access
-  if (hypothesis.collaborators?.includes(userEmail)) return true;
-  
-  // Accepted invitees can access
-  if (hypothesis.privateInvitations?.some(inv => inv.email === userEmail && inv.status === "accepted")) {
-    return true;
-  }
-  
-  return false;
-}
-
 function togglePrivacy(hypothesis: Hypothesis, currentUser: string): Hypothesis {
   return {
     ...hypothesis,
@@ -527,7 +499,7 @@ function inviteCollaborator(hypothesis: Hypothesis, email: string, invitedBy: st
     invitedAt: new Date().toISOString(),
     invitedBy,
   };
-  
+
   return {
     ...hypothesis,
     privateInvitations: [...(hypothesis.privateInvitations || []), newInvitation],
@@ -536,7 +508,7 @@ function inviteCollaborator(hypothesis: Hypothesis, email: string, invitedBy: st
 
 function acceptInvitation(hypothesis: Hypothesis, userEmail: string): Hypothesis {
   if (!hypothesis.privateInvitations) return hypothesis;
-  
+
   const updated = {
     ...hypothesis,
     collaborators: [...(hypothesis.collaborators || []), userEmail],
@@ -544,7 +516,7 @@ function acceptInvitation(hypothesis: Hypothesis, userEmail: string): Hypothesis
       inv.email === userEmail ? { ...inv, status: "accepted" as const } : inv
     ),
   };
-  
+
   return updated;
 }
 
@@ -588,22 +560,7 @@ function removeRealWorldImpact(hypothesis: Hypothesis): Hypothesis {
   };
 }
 
-function getImpactTypeEmoji(type: "policy" | "product" | "implementation" | "other"): string {
-  switch (type) {
-    case "policy":
-      return "📋"; // Policy document
-    case "product":
-      return "🚀"; // Product launch
-    case "implementation":
-      return "✅"; // Implemented
-    case "other":
-      return "⭐"; // Star for other
-    default:
-      return "🏆";
-  }
-}
-
-const COLORS = ["#3b82f6", "#ef4444", "#10b981", "#f59e0b", "#8b5cf6", "#ec4899"];
+const COLORS = ["#235c9f", "#b25740", "#237876", "#a57629", "#647590", "#81564b"];
 
 function DataTableDisplay({ dataTable }: { dataTable?: Hypothesis["dataTable"] }) {
   if (!dataTable) return null;
@@ -614,7 +571,7 @@ function DataTableDisplay({ dataTable }: { dataTable?: Hypothesis["dataTable"] }
         <thead>
           <tr className="bg-paper-panel">
             {dataTable.columns.map((col, idx) => (
-              <th key={idx} className="border border-paper-border px-3 py-2 text-left text-black dark:text-white">
+              <th key={idx} className="border border-paper-border px-3 py-2 text-left text-black">
                 {col}
               </th>
             ))}
@@ -624,7 +581,7 @@ function DataTableDisplay({ dataTable }: { dataTable?: Hypothesis["dataTable"] }
           {dataTable.rows.map((row, ridx) => (
             <tr key={ridx} className="hover:bg-gray-50">
               {row.map((cell, cidx) => (
-                <td key={cidx} className="border border-paper-border px-3 py-2 text-black dark:text-white">
+                <td key={cidx} className="border border-paper-border px-3 py-2 text-black">
                   {cell}
                 </td>
               ))}
@@ -646,19 +603,19 @@ function ChartDisplay({ chartData }: { chartData?: Hypothesis["chartData"] }) {
         <ResponsiveContainer width="100%" height={300}>
           {chartData.type === "bar" && (
             <BarChart data={chartData.data}>
-              <CartesianGrid strokeDasharray="3 3" stroke="#404040" />
-              <XAxis dataKey="name" stroke="#a3a3a3" />
-              <YAxis stroke="#a3a3a3" />
-              <Tooltip contentStyle={{ backgroundColor: "#262626", border: "1px solid #404040" }} />
+              <CartesianGrid strokeDasharray="3 3" stroke="#d5dee9" />
+              <XAxis dataKey="name" stroke="#53677d" />
+              <YAxis stroke="#53677d" />
+              <Tooltip contentStyle={{ backgroundColor: "#ffffff", border: "1px solid #d5dee9" }} />
               <Bar dataKey={chartData.dataKey} fill={COLORS[0]} />
             </BarChart>
           )}
           {chartData.type === "line" && (
             <LineChart data={chartData.data}>
-              <CartesianGrid strokeDasharray="3 3" stroke="#404040" />
-              <XAxis dataKey="name" stroke="#a3a3a3" />
-              <YAxis stroke="#a3a3a3" />
-              <Tooltip contentStyle={{ backgroundColor: "#262626", border: "1px solid #404040" }} />
+              <CartesianGrid strokeDasharray="3 3" stroke="#d5dee9" />
+              <XAxis dataKey="name" stroke="#53677d" />
+              <YAxis stroke="#53677d" />
+              <Tooltip contentStyle={{ backgroundColor: "#ffffff", border: "1px solid #d5dee9" }} />
               <Line type="monotone" dataKey={chartData.dataKey} stroke={COLORS[0]} />
             </LineChart>
           )}
@@ -677,7 +634,7 @@ function ChartDisplay({ chartData }: { chartData?: Hypothesis["chartData"] }) {
                   <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
                 ))}
               </Pie>
-              <Tooltip contentStyle={{ backgroundColor: "#262626", border: "1px solid #404040" }} />
+              <Tooltip contentStyle={{ backgroundColor: "#ffffff", border: "1px solid #d5dee9" }} />
             </PieChart>
           )}
         </ResponsiveContainer>
@@ -694,7 +651,7 @@ async function searchOpenAlexByDOI(doi: string): Promise<any> {
     const response = await fetch(
       `https://api.openalex.org/works?filter=doi:${encodeURIComponent(cleanDoi)}&per-page=1`
     );
-    
+
     if (!response.ok) throw new Error(`OpenAlex API error: ${response.status}`);
     const data = await response.json();
     return data.results?.[0] || null;
@@ -709,7 +666,7 @@ async function searchOpenAlexByTitle(title: string): Promise<any> {
     const response = await fetch(
       `https://api.openalex.org/works?search=${encodeURIComponent(title)}&per-page=1`
     );
-    
+
     if (!response.ok) throw new Error(`OpenAlex API error: ${response.status}`);
     const data = await response.json();
     return data.results?.[0] || null;
@@ -731,7 +688,7 @@ function extractPaperData(openalex_work: any): {
   addedAt: string;
 } | null {
   if (!openalex_work) return null;
-  
+
   return {
     id: Date.now().toString(),
     doi: openalex_work.doi || "",
@@ -747,7 +704,7 @@ function extractPaperData(openalex_work: any): {
 
 export default function ExplorePage() {
   const searchParams = useSearchParams();
-  const { user } = useAuth();
+
   const [items, setItems] = useState<Hypothesis[]>([]);
   const [forkingId, setForkingId] = useState<string | null>(null);
   const [forkTitle, setForkTitle] = useState("");
@@ -769,6 +726,7 @@ export default function ExplorePage() {
   const [actualResult, setActualResult] = useState("");
 
   // Replication submission state
+  const [forkChoice,chooseFork]=useState("");
   const [replicationHypoId, setReplicationHypoId] = useState<string | null>(null);
   const [replicationResearcher, setReplicationResearcher] = useState("");
   const [replicationOutcomeConfirmed, setReplicationOutcomeConfirmed] = useState(true);
@@ -776,7 +734,7 @@ export default function ExplorePage() {
   const [replicationNotes, setReplicationNotes] = useState("");
 
   // Private sandbox mode state
-  const [currentUser, setCurrentUser] = useState("");
+  const currentUser = "Local researcher";
   const [showPrivacySettings, setShowPrivacySettings] = useState<string | null>(null);
   const [inviteeEmail, setInviteeEmail] = useState("");
   const [showPublishDialog, setShowPublishDialog] = useState<string | null>(null);
@@ -794,60 +752,56 @@ export default function ExplorePage() {
   const [badgeFilter, setBadgeFilter] = useState<HypothesisBadge | "all">("all");
 
   useEffect(() => {
-    setItems(loadHypotheses());
+    const refresh=()=>setItems(loadHypotheses());refresh();return observeWorkspace(refresh);
   }, []);
 
   const hasItems = items.length > 0;
 
   const sorted = useMemo(() => {
     const filtered = [...items].filter((h) => {
-      // Filter out private hypotheses that current user can't access
-      if (!canAccessHypothesis(h, currentUser)) {
-        return false;
-      }
-      
+      if(searchParams?.get("id") && h.id!==searchParams.get("id"))return false;
       // Apply badge filter
       if (badgeFilter !== "all") {
         const badges = calculateBadges(h);
         if (!badges.includes(badgeFilter)) return false;
       }
-      
+
       if (!searchQuery.trim()) return true;
-      
+
       const query = searchQuery.toLowerCase();
-      
+
       // Search in title
       if (h.title.toLowerCase().includes(query)) return true;
-      
+
       // Search in claim/content
       if (h.claim.toLowerCase().includes(query)) return true;
-      
+
       // Search in method
       if (h.method.toLowerCase().includes(query)) return true;
-      
+
       // Search in collaborators (user handles)
       if (h.collaborators?.some(c => c.toLowerCase().includes(query))) return true;
-      
+
       // Search in comments
-      if (h.comments?.some(c => 
-        c.author.toLowerCase().includes(query) || 
+      if (h.comments?.some(c =>
+        c.author.toLowerCase().includes(query) ||
         c.message.toLowerCase().includes(query)
       )) return true;
-      
+
       // Search for hashtags in content (e.g., #physics #chemistry)
       const hashtagPattern = /#\w+/g;
       const titleHashtags = h.title.match(hashtagPattern)?.map(tag => tag.toLowerCase()) || [];
       const claimHashtags = h.claim.match(hashtagPattern)?.map(tag => tag.toLowerCase()) || [];
       const allHashtags = [...titleHashtags, ...claimHashtags];
       if (allHashtags.some(tag => tag.includes(query))) return true;
-      
+
       return false;
     });
 
     return filtered.sort(
       (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
     );
-  }, [items, searchQuery, badgeFilter, currentUser]);
+  }, [items, searchQuery, badgeFilter, searchParams]);
 
   function handleClearAll() {
     console.log("CLEAR BUTTON CLICKED");
@@ -868,7 +822,7 @@ export default function ExplorePage() {
       return;
     }
     console.log("Deleting hypothesis:", id);
-    const updated = items.filter((h) => h.id !== id);
+    const updated = recount(items.filter((h) => h.id !== id));
     saveHypotheses(updated);
     setItems(updated);
     console.log("Hypothesis deleted");
@@ -891,7 +845,7 @@ export default function ExplorePage() {
     if (!parentHypo) return;
 
     console.log("SUBMITTING FORK for parent:", forkingId);
-    
+
     const forkedHypo: Hypothesis = {
       id: Date.now().toString(),
       title: forkTitle,
@@ -899,6 +853,8 @@ export default function ExplorePage() {
       method: parentHypo.method,
       createdAt: new Date().toISOString(),
       parentId: forkingId,
+      isPrivate:parentHypo.isPrivate, owner:parentHypo.owner, methodLocked:true,
+      methodVersions:[{id:"1",version:1,content:parentHypo.method,lockedAt:new Date().toISOString(),lockedBy:parentHypo.owner||"Local researcher"}],
       forkCount: 0,
       forkReason: forkReason,
     };
@@ -908,7 +864,7 @@ export default function ExplorePage() {
       h.id === forkingId ? { ...h, forkCount: h.forkCount + 1 } : h
     );
     updated.push(forkedHypo);
-    
+
     saveHypotheses(updated);
     setItems(updated);
 
@@ -934,13 +890,19 @@ export default function ExplorePage() {
     // Update researcher profile activity
     const researcherProfile = getOrCreateReviewerProfile(researcher);
     const profiles = loadReviewerProfiles();
-    const updatedProfiles = profiles.map(p => 
-      p.id === researcherProfile.id 
+    const updatedProfiles = profiles.map(p =>
+      p.id === researcherProfile.id
         ? { ...p, lastActivityDate: new Date().toISOString(), decayFactor: 1 }
         : p
     );
+    const result=updatedProfiles.find(p=>p.id===researcherProfile.id);
+    if(result){
+      result.totalReviews++;
+      if(outcomeConfirmed)result.successfulReplications++;else result.failedReplications++;
+      result.reliabilityScore=calculateReliabilityScore(result);
+    }
     saveReviewerProfiles(updatedProfiles);
-    
+
     const updated = items.map((h) => {
       if (h.id === parentId) {
         const replication: ReplicationResult = {
@@ -952,18 +914,18 @@ export default function ExplorePage() {
           notes,
           createdAt: new Date().toISOString(),
         };
-        
+
         const updatedHypo = {
           ...h,
           replications: [...(h.replications || []), replication],
         };
-        
+
         // Auto-generate meta-analysis if 20+ replications
         return updateMetaAnalysisIfNeeded(updatedHypo);
       }
       return h;
     });
-    
+
     saveHypotheses(updated);
     setItems(updated);
     return updated.find(h => h.id === parentId)?.metaAnalysis;
@@ -994,17 +956,17 @@ export default function ExplorePage() {
     }
 
     console.log("ADD COMMENT for hypothesis:", hypothesisId);
-    
+
     // Update reviewer profile activity
     const reviewerProfile = getOrCreateReviewerProfile(commentAuthor);
     const profiles = loadReviewerProfiles();
-    const updatedProfiles = profiles.map(p => 
-      p.id === reviewerProfile.id 
+    const updatedProfiles = profiles.map(p =>
+      p.id === reviewerProfile.id
         ? { ...p, lastActivityDate: new Date().toISOString(), decayFactor: 1 }
         : p
     );
     saveReviewerProfiles(updatedProfiles);
-    
+
     const updated = items.map((h) => {
       if (h.id === hypothesisId) {
         let updated: Hypothesis = {
@@ -1019,12 +981,12 @@ export default function ExplorePage() {
             },
           ],
         };
-        
+
         // Track change if shared
         if (updated.isShared) {
           updated = addChangeToHistory(updated, commentAuthor, `Added comment: "${commentMessage.substring(0, 50)}..."`);
         }
-        
+
         return updated;
       }
       return h;
@@ -1064,7 +1026,7 @@ export default function ExplorePage() {
     }
 
     console.log("COLLABORATION REQUEST SUBMITTED");
-    
+
     // Load existing requests from localStorage
     const requestsKey = "collaboration_requests_v1";
     let requests: any[] = [];
@@ -1092,44 +1054,45 @@ export default function ExplorePage() {
     setCollaborationHypoId(null);
     setCollaborationTopic("");
     setCollaborationRequester("");
-    alert("Collaboration request sent!");
+    alert("Request saved in this browser. Review it in Profile.");
   }
 
   return (
-    <main className="space-y-6">
+    <main className="catalog space-y-6">
       <div className="flex items-start justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-bold text-black dark:text-white">Explore Hypotheses</h1>
+          <h1 className="text-3xl font-bold text-black">Explore hypotheses</h1>
           <p className="mt-2 text-gray-600">
-            Local-only for now (saved in your browser). We’ll swap to a real DB
-            later.
+            Search and review research saved in this browser.
           </p>
         </div>
 
         <div className="flex gap-2">
           <Link
             href="/new"
-            className="rounded border border-paper-border bg-paper-panel px-3 py-2 text-black dark:text-white hover:bg-[hsl(var(--card))] hover:border-[hsl(var(--border))] transition"
+            className="rounded border border-paper-border bg-paper-panel px-3 py-2 text-black hover:bg-[hsl(var(--card))] hover:border-[hsl(var(--border))] transition"
           >
             + New
           </Link>
           <button
             onClick={handleClearAll}
-            className="rounded border border-paper-border bg-paper-panel px-3 py-2 text-black dark:text-white hover:bg-[hsl(var(--card))] hover:border-[hsl(var(--border))] transition disabled:opacity-50"
+            className="rounded border border-paper-border bg-paper-panel px-3 py-2 text-black hover:bg-[hsl(var(--card))] hover:border-[hsl(var(--border))] transition disabled:opacity-50"
             disabled={!hasItems}
             title={hasItems ? "Clear saved items" : "Nothing to clear"}
           >
-            Clear
+            Clear all
           </button>
         </div>
       </div>
 
+      <form action="/explore/" className="lookup"><input type="search" key={searchQuery} defaultValue={searchQuery} name="q" placeholder="Search saved research" aria-label="Search hypotheses"/><button className="primary">Search</button></form>
+      {searchParams?.get("id")&&<Link href="/explore">← All hypotheses</Link>}
       {/* Search Results Counter */}
       {searchQuery && (
-        <div className="relative overflow-hidden rounded-lg px-6 py-4 backdrop-blur-md bg-blue-500/20 border border-blue-400/30 animate-scale-in">
-          <div className="absolute inset-0 bg-gradient-to-r from-blue-600/0 to-purple-600/0"></div>
+        <div className="relative overflow-hidden rounded-lg px-6 py-4 bg-blue-500/20 border border-blue-400/30">
+
           <div className="relative flex items-center gap-2">
-            <span className="text-lg">🔍</span>
+
             <div>
               <div className="font-semibold text-blue-100">Search Results</div>
               <div className="text-sm text-blue-200">Found {sorted.length} result{sorted.length !== 1 ? 's' : ''} for "{searchQuery}"</div>
@@ -1138,30 +1101,30 @@ export default function ExplorePage() {
         </div>
       )}
 
-      {/* Badge Filter - View by Category */}
-      <div className="relative overflow-hidden rounded-xl p-6 backdrop-blur-md bg-white/5 border border-white/20">
-        <div className="absolute inset-0 bg-gradient-to-br from-purple-600/0 to-pink-600/0"></div>
+      {/* Badge Filter - Filter by category */}
+      <div className="relative overflow-hidden rounded-lg p-6 bg-white/5 border border-white/20">
+
         <div className="relative space-y-4">
           <div className="flex items-center gap-2">
-            <span className="text-2xl">📊</span>
+
             <div>
-              <div className="text-sm font-semibold text-white/90">View by Category</div>
-              <div className="text-xs text-white/60">Filter hypotheses by engagement and verification status</div>
+              <div className="text-sm font-semibold text-white/90">Filter by category</div>
+              <div className="text-xs text-white/60">Based on votes and forks</div>
             </div>
           </div>
           <div className="flex flex-wrap gap-2">
             {[
-              { id: "all", label: "All Ideas", icon: "📋" },
-              { id: "popular", label: "Popular", icon: "🔥" },
+              { id: "all", label: "All Ideas", icon: "" },
+              { id: "popular", label: "Popular", icon: "" },
               { id: "reproducible", label: "Reproducible", icon: "✓" },
-              { id: "controversial", label: "Controversial", icon: "⚡" },
+              { id: "controversial", label: "Controversial", icon: "" },
             ].map((filter) => (
               <button
                 key={filter.id}
                 onClick={() => setBadgeFilter(filter.id as any)}
                 className={`px-4 py-2 rounded-lg text-sm font-medium transition-all duration-300 ${
                   badgeFilter === filter.id
-                    ? "bg-gradient-to-r from-blue-600 to-purple-600 text-white shadow-lg shadow-blue-500/50"
+                    ? "   text-white  "
                     : "bg-white/10 border border-white/20 text-white/90 hover:bg-white/20 hover:border-white/30"
                 }`}
               >
@@ -1171,9 +1134,9 @@ export default function ExplorePage() {
           </div>
           <div className="text-xs text-white/70 mt-4 p-3 rounded-lg bg-white/5 border border-white/10">
             <div className="space-y-1">
-              <p><strong>🔥 Popular:</strong> High engagement and positive sentiment (5+ net upvotes)</p>
-              <p><strong>✓ Reproducible:</strong> Multiple verification attempts (3+ forks)</p>
-              <p><strong>⚡ Controversial:</strong> Contested but rigorously tested ideas (2+ downvotes AND 3+ forks)</p>
+              <p><strong> Popular:</strong> Five net upvotes or at least three upvotes with over 70% positive votes</p>
+              <p><strong>Reproducible:</strong> Three or more forks</p>
+              <p><strong> Controversial:</strong> At least two downvotes and three forks</p>
             </div>
           </div>
         </div>
@@ -1188,11 +1151,11 @@ export default function ExplorePage() {
           .slice(0, 5);
 
         return topForecasters.length > 0 ? (
-          <div className="relative overflow-hidden rounded-xl p-6 backdrop-blur-md bg-gradient-to-br from-yellow-500/10 to-orange-500/10 border border-yellow-400/30">
-            <div className="absolute inset-0 bg-gradient-to-br from-yellow-600/0 to-orange-600/0"></div>
+          <div className="relative overflow-hidden rounded-lg p-6 border border-yellow-400/30">
+
             <div className="relative space-y-4">
               <div className="flex items-center gap-2">
-                <span className="text-2xl">🏆</span>
+
                 <div>
                   <div className="text-sm font-semibold text-white/90">Top Forecasters</div>
                   <div className="text-xs text-white/60">Most accurate predictions</div>
@@ -1200,11 +1163,11 @@ export default function ExplorePage() {
               </div>
               <div className="space-y-2">
                 {topForecasters.map((forecaster, idx) => (
-                  <div key={forecaster.name} className="group relative overflow-hidden rounded-lg p-3 backdrop-blur-md bg-white/10 hover:bg-white/20 border border-white/20 hover:border-yellow-400/50 transition-all">
-                    <div className="absolute inset-0 bg-gradient-to-r from-yellow-600/0 to-orange-600/0 group-hover:from-yellow-600/10 group-hover:to-orange-600/10 transition-all"></div>
+                  <div key={forecaster.name} className="group relative overflow-hidden rounded-lg p-3 bg-white/10 hover:bg-white/20 border border-white/20 hover:border-yellow-400/50 transition-all">
+
                     <div className="relative flex items-center justify-between">
                       <div className="flex items-center gap-3">
-                        <div className="text-2xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-yellow-300 to-orange-300 w-8 text-center">
+                        <div className="text-2xl font-bold w-8 text-center">
                           #{idx + 1}
                         </div>
                         <div>
@@ -1213,8 +1176,8 @@ export default function ExplorePage() {
                         </div>
                       </div>
                       <div className="text-right">
-                        <div className="text-xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-yellow-300 to-orange-300\">{forecaster.accuracyScore}%</div>
-                        <div className="text-xs text-white/60\">{forecaster.totalPredictions} predictions</div>
+                        <div className="text-xl font-bold">{forecaster.accuracyScore}%</div>
+                        <div className="text-xs text-white/60">{forecaster.totalPredictions} predictions</div>
                       </div>
                     </div>
                   </div>
@@ -1226,41 +1189,42 @@ export default function ExplorePage() {
       })()}
 
       {!hasItems ? (
-        <div className="relative overflow-hidden rounded-xl p-8 backdrop-blur-md bg-white/5 border border-white/20 text-center">
-          <div className="absolute inset-0 bg-gradient-to-br from-blue-600/5 to-purple-600/5"></div>
+        <div className="relative overflow-hidden rounded-lg p-8 bg-white/5 border border-white/20 text-center">
+
           <div className="relative space-y-4">
-            <div className="text-4xl">📭</div>
+
             <div className="text-lg font-semibold text-white">No hypotheses yet</div>
-            <p className="text-white/70">Create your first hypothesis to get started with testing ideas</p>
+            <p className="text-white/70">Start with an experiment template or draft your own method.</p>
             <Link
               href="/new"
-              className="inline-block group relative overflow-hidden rounded-lg px-6 py-3 font-medium text-white transition-all duration-300 hover:scale-105 hover:shadow-xl hover:shadow-purple-500/50"
+              className="inline-block group relative overflow-hidden rounded-lg px-6 py-3 font-medium text-white transition-all duration-300"
             >
-              <div className="absolute inset-0 bg-gradient-to-r from-purple-600 to-pink-600 group-hover:from-purple-500 group-hover:to-pink-500 transition-all"></div>
-              <div className="relative">+ Create Your First Hypothesis</div>
+
+              <div className="relative">+ Create a hypothesis</div>
             </Link>
           </div>
         </div>
       ) : (
         <div className="grid gap-4">
+          {sorted.length===0 && <p>No matching hypotheses. Try another search or category.</p>}
           {sorted.map((h) => (
             <article
               key={h.id}
-              className="group relative overflow-hidden rounded-xl border border-white/20 bg-white/5 backdrop-blur-md p-6 hover:border-blue-400/50 transition-all duration-300 hover:shadow-xl hover:shadow-blue-500/20"
+              className="group relative overflow-hidden rounded-lg border border-white/20 bg-white/5 p-6 hover:border-blue-400/50 transition-all duration-300"
             >
-              <div className="absolute inset-0 bg-gradient-to-br from-blue-600/0 to-purple-600/0 group-hover:from-blue-600/5 group-hover:to-purple-600/5"></div>
+
               <div className="relative flex items-baseline justify-between gap-4">
                 <div>
                   <div className="flex items-center gap-2 flex-wrap mb-3">
-                    <h2 className="text-2xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-blue-300 to-purple-300">{h.title}</h2>
+                    <h2 className="text-2xl font-bold">{h.title}</h2>
                     {h.isPrivate && (
                       <span className="inline-flex items-center gap-1 px-2 py-1 bg-red-500/20 border border-red-400/30 rounded text-xs font-medium text-red-200">
-                        🔒 Private
+                         Private
                       </span>
                     )}
                     {h.realWorldImpact?.hasImpact && (
                       <span className="inline-flex items-center gap-1 px-2 py-1 bg-emerald-500/20 border border-emerald-400/30 rounded text-xs font-medium text-emerald-200">
-                        🌍 Real-World Impact
+                         Real-World Impact
                       </span>
                     )}
                     {(() => {
@@ -1269,7 +1233,7 @@ export default function ExplorePage() {
                         <div className="flex gap-1 flex-wrap">
                           {badges.includes("popular") && (
                             <span className="inline-flex items-center gap-1 px-2 py-1 bg-orange-500/20 border border-orange-400/30 rounded text-xs font-medium text-orange-200">
-                              🔥 Popular
+                               Popular
                             </span>
                           )}
                           {badges.includes("reproducible") && (
@@ -1279,7 +1243,7 @@ export default function ExplorePage() {
                           )}
                           {badges.includes("controversial") && (
                             <span className="inline-flex items-center gap-1 px-2 py-1 bg-purple-500/20 border border-purple-400/30 rounded text-xs font-medium text-purple-200">
-                              ⚡ Controversial
+                               Controversial
                             </span>
                           )}
                         </div>
@@ -1293,54 +1257,58 @@ export default function ExplorePage() {
                   )}
                   {h.parentId && (
                     <div className="mt-1 text-xs text-blue-300">
-                      🌿 Fork ({h.forkReason === "verify" ? "🔍 Verify" : h.forkReason === "build" ? "🔨 Build" : "❌ Disprove"})
+                       Fork ({h.forkReason === "verify" ? " Verify" : h.forkReason === "build" ? " Build" : " Disprove"})
                     </div>
                   )}
                   {(h.forkCount ?? 0) > 0 && (
                     <div className="mt-1 text-xs text-blue-300">
-                      🔀 {h.forkCount ?? 0} fork{(h.forkCount ?? 0) !== 1 ? "s" : ""}
+                       {h.forkCount ?? 0} fork{(h.forkCount ?? 0) !== 1 ? "s" : ""}
                     </div>
                   )}
                   {h.collaborators && h.collaborators.length > 0 && (
                     <div className="mt-2 text-xs text-blue-300">
-                      👥 Collaborators: <span className="text-blue-200">{h.collaborators.join(", ")}</span>
+                       Collaborators: <span className="text-blue-200">{h.collaborators.join(", ")}</span>
                     </div>
                   )}
                 </div>
-                <div className="flex flex-col items-end gap-2 whitespace-nowrap">
+                <div className="paper-actions flex flex-col items-end gap-2">
                   <div className="text-xs text-white/60">
                     {new Date(h.createdAt).toLocaleDateString()}
                   </div>
                   <div className="flex gap-1 flex-wrap justify-end">
-                    {h.owner === currentUser && (
+                    {(
                       <button
                         onClick={() => setShowPrivacySettings(showPrivacySettings === h.id ? null : h.id)}
                         className="text-xs px-2 py-1 rounded bg-blue-500/20 border border-blue-400/30 text-blue-200 hover:bg-blue-500/30 hover:border-blue-400/50 transition"
                         title="Privacy settings"
                       >
-                        {h.isPrivate ? "🔒" : "🌐"}
+                        {h.isPrivate ? "Private" : "Public"}
                       </button>
                     )}
                     <button
-                      onClick={() => setShowImpactDialog(showImpactDialog === h.id ? null : h.id)}
+                      onClick={() => {
+                       const impact=h.realWorldImpact;
+                       setImpactTypes(impact?.impactTypes||[]);setImpactDescription(impact?.description||"");setImpactImplementationDate(impact?.implementationDate?.slice(0,10)||"");setImpactImplementedBy(impact?.implementedBy||"");setImpactUrl(impact?.impactUrl||"");
+                       setShowImpactDialog(showImpactDialog===h.id?null:h.id)
+                     }}
                       className="text-xs px-2 py-1 rounded bg-emerald-500/20 border border-emerald-400/30 text-emerald-200 hover:bg-emerald-500/30 hover:border-emerald-400/50 transition"
                       title="Real-world impact"
                     >
-                      {h.realWorldImpact?.hasImpact ? "🌍" : "📝"}
+                      {h.realWorldImpact?.hasImpact ? "View impact" : "Add impact"}
                     </button>
                     <button
                       onClick={() => handleForkClick(h.id, h.title)}
                       className="text-xs px-2 py-1 rounded bg-purple-500/20 border border-purple-400/30 text-purple-200 hover:bg-purple-500/30 hover:border-purple-400/50 transition"
                       title="Fork this hypothesis"
                     >
-                      🌿 Fork
+                       Fork
                     </button>
                     <button
                       onClick={() => setCollaborationHypoId(h.id)}
                       className="text-xs px-2 py-1 rounded bg-cyan-500/20 border border-cyan-400/30 text-cyan-200 hover:bg-cyan-500/30 hover:border-cyan-400/50 transition"
                       title="Request to collaborate"
                     >
-                      🤝 Collaborate
+                       Collaborate
                     </button>
                     <button
                       onClick={() => handleDeleteHypothesis(h.id)}
@@ -1366,7 +1334,7 @@ export default function ExplorePage() {
                     </div>
                     {h.methodLocked && (
                       <div className="flex items-center gap-1 text-xs bg-green-500/20 text-green-300 px-2 py-1 rounded border border-green-400/30">
-                        🔒 Locked
+                         Locked
                       </div>
                     )}
                   </div>
@@ -1376,7 +1344,7 @@ export default function ExplorePage() {
                   {h.methodVersions && h.methodVersions.length > 1 && (
                     <details className="mt-3 text-xs">
                       <summary className="cursor-pointer text-blue-300 font-medium hover:text-blue-200">
-                        📜 Version History ({h.methodVersions.length})
+                         Version History ({h.methodVersions.length})
                       </summary>
                       <div className="mt-2 space-y-2 border-l-2 border-blue-400/30 pl-3">
                         {[...h.methodVersions].reverse().map((v) => (
@@ -1399,30 +1367,30 @@ export default function ExplorePage() {
 
               {/* Prediction Section */}
               <div className="mt-4 p-3 bg-paper-panel border border-paper-border rounded">
-                <div className="text-sm font-semibold text-black dark:text-white mb-3">🔮 Make a Prediction</div>
-                <p className="text-xs text-gray-600 mb-3">Lock your forecast before results are submitted. Your accuracy will be tracked!</p>
-                
+                <div className="text-sm font-semibold text-black mb-3"> Predictions</div>
+                <p className="text-xs text-gray-600 mb-3">{h.actualResult?"Forecasts closed.":"Results are scored by exact text match, ignoring case, extra spaces and final punctuation."}</p>
+
                 {h.predictions && h.predictions.length > 0 ? (
                   <div className="space-y-2 mb-3">
                     <div className="text-xs text-black font-medium">Predictions ({h.predictions.length})</div>
                     {h.predictions.map((pred) => {
-                      const predictorProfile = getOrCreatePredictorProfile(pred.predictorName);
+                      const predictorProfile = loadPredictorProfiles()[pred.predictorName.trim().toLowerCase()] || {accuracyScore:0,correctPredictions:0,totalPredictions:0};
                       const isCorrect = pred.correctness === "correct";
                       return (
-                        <div key={pred.id} className="text-xs bg-white dark:bg-gray-800 rounded p-2 border border-paper-border dark:border-gray-600">
+                        <div key={pred.id} className="text-xs bg-white rounded p-2 border border-paper-border">
                           <div className="flex items-center justify-between">
                             <div>
-                              <div className="font-medium text-black dark:text-white">{pred.predictorName}</div>
-                              <div className="text-gray-700 dark:text-gray-300 mt-0.5">{pred.predictedOutcome}</div>
+                              <div className="font-medium text-black">{pred.predictorName}</div>
+                              <div className="text-gray-700 mt-0.5">{pred.predictedOutcome}</div>
                             </div>
                             <div className="text-right">
-                              {pred.correctness === "correct" && <span className="text-green-600 dark:text-green-400 font-bold">✓ Correct</span>}
-                              {pred.correctness === "incorrect" && <span className="text-red-600 dark:text-red-400 font-bold">✗ Wrong</span>}
-                              {pred.correctness === "pending" && <span className="text-amber-600 dark:text-amber-400">⏳ Pending</span>}
+                              {pred.correctness === "correct" && <span className="text-green-600 font-bold">✓ Correct</span>}
+                              {pred.correctness === "incorrect" && <span className="text-red-600 font-bold"> Wrong</span>}
+                              {pred.correctness === "pending" && <span className="text-amber-600">⏳ Pending</span>}
                             </div>
                           </div>
-                          <div className="mt-1 flex gap-2 text-xs text-gray-600 dark:text-gray-400">
-                            <span>⭐ {predictorProfile.accuracyScore}% accurate</span>
+                          <div className="mt-1 flex gap-2 text-xs text-gray-600">
+                            <span>{predictorProfile.accuracyScore}% accurate</span>
                             <span>({predictorProfile.correctPredictions}/{predictorProfile.totalPredictions})</span>
                           </div>
                         </div>
@@ -1431,10 +1399,10 @@ export default function ExplorePage() {
                   </div>
                 ) : null}
 
-                {!predictionHypoId || predictionHypoId !== h.id ? (
+                {h.actualResult ? null : !predictionHypoId || predictionHypoId !== h.id ? (
                   <button
-                    onClick={() => setPredictionHypoId(h.id)}
-                    className="w-full px-3 py-2 bg-paper-base border border-paper-border text-black dark:text-white rounded text-sm hover:bg-[hsl(var(--card))] transition font-medium"
+                    onClick={() => {setPredictionAuthor("");setPredictionOutcome("");setPredictionHypoId(h.id)}}
+                    className="w-full px-3 py-2 bg-paper-base border border-paper-border text-black rounded text-sm hover:bg-[hsl(var(--card))] transition font-medium"
                   >
                     + Add Prediction
                   </button>
@@ -1492,7 +1460,7 @@ export default function ExplorePage() {
                         }}
                         className="flex-1 px-3 py-2 bg-green-primary text-green-text rounded text-sm hover:bg-green-hover transition font-medium"
                       >
-                        🔒 Lock Prediction
+                         Lock Prediction
                       </button>
                       <button
                         onClick={() => {
@@ -1500,7 +1468,7 @@ export default function ExplorePage() {
                           setPredictionAuthor("");
                           setPredictionOutcome("");
                         }}
-                        className="flex-1 px-3 py-2 bg-paper-base border border-paper-border text-black dark:text-white rounded text-sm hover:bg-[hsl(var(--card))] transition font-medium"
+                        className="flex-1 px-3 py-2 bg-paper-base border border-paper-border text-black rounded text-sm hover:bg-[hsl(var(--card))] transition font-medium"
                       >
                         Cancel
                       </button>
@@ -1515,14 +1483,14 @@ export default function ExplorePage() {
                   className="flex items-center gap-1 px-3 py-1 rounded bg-green-900 text-green-100 hover:bg-green-800 text-sm"
                   title="Upvote this hypothesis"
                 >
-                  👍 {h.upvotes ?? 0}
+                  ↑ {h.upvotes ?? 0}
                 </button>
                 <button
                   onClick={() => handleDownvote(h.id)}
                   className="flex items-center gap-1 px-3 py-1 rounded bg-red-900 text-red-100 hover:bg-red-800 text-sm"
                   title="Downvote this hypothesis"
                 >
-                  👎 {h.downvotes ?? 0}
+                  ↓ {h.downvotes ?? 0}
                 </button>
               </div>
 
@@ -1538,7 +1506,7 @@ export default function ExplorePage() {
                           <video src={m.data} className="w-full h-32 object-cover" controls />
                         )}
                         <div className="text-xs text-gray-400 p-1 truncate bg-gray-100">
-                          {m.type === "image" ? "🖼️" : "🎬"} {m.name}
+                          {m.type === "image" ? "Image ·" : "Video ·"} {m.name}
                         </div>
                       </div>
                     ))}
@@ -1549,15 +1517,15 @@ export default function ExplorePage() {
               {/* Submit Results Section */}
               {h.predictions && h.predictions.length > 0 && !h.actualResult && (
                 <div className="mt-4 p-3 bg-paper-panel border border-paper-border rounded">
-                  <div className="text-sm font-semibold text-black dark:text-white mb-3">📊 Submit Results</div>
+                  <div className="text-sm font-semibold text-black mb-3"> Submit Results</div>
                   <p className="text-xs text-gray-600 mb-3">Submit the actual outcome to score all predictions!</p>
 
                   {!submittingResultsId || submittingResultsId !== h.id ? (
                     <button
-                      onClick={() => setSubmittingResultsId(h.id)}
+                      onClick={() => {setActualResult("");setSubmittingResultsId(h.id)}}
                       className="w-full px-3 py-2 bg-orange-muted text-orange-text rounded text-sm hover:bg-orange-hover transition font-medium"
                     >
-                      📝 Submit Results
+                       Submit Results
                     </button>
                   ) : (
                     <div className="space-y-2">
@@ -1576,12 +1544,9 @@ export default function ExplorePage() {
                                 if (item.id === h.id) {
                                   // Score all predictions
                                   const predictions: Prediction[] = (item.predictions || []).map((pred) => {
-                                    const isCorrect = pred.predictedOutcome.toLowerCase().includes(
-                                      actualResult.toLowerCase().split(" ")[0]
-                                    ) || actualResult.toLowerCase().includes(pred.predictedOutcome.toLowerCase());
-                                    
+                                    const isCorrect = sameOutcome(pred.predictedOutcome,actualResult);
                                     updatePredictorAccuracy(pred.predictorName, isCorrect);
-                                    
+
                                     return {
                                       id: pred.id,
                                       predictorName: pred.predictorName,
@@ -1635,8 +1600,8 @@ export default function ExplorePage() {
 
               {h.actualResult && (
                 <div className="mt-4 p-3 bg-paper-panel border border-paper-border rounded">
-                  <div className="text-sm font-semibold text-black dark:text-white mb-2">✓ Actual Result</div>
-                  <div className="text-sm text-black dark:text-white bg-white dark:bg-gray-800 p-2 rounded border border-paper-border dark:border-gray-600">
+                  <div className="text-sm font-semibold text-black mb-2">✓ Actual Result</div>
+                  <div className="text-sm text-black bg-white p-2 rounded border border-paper-border">
                     {h.actualResult}
                   </div>
                 </div>
@@ -1644,10 +1609,10 @@ export default function ExplorePage() {
 
               {/* Meta-Analysis: Synthesized Knowledge from 20+ Replications */}
               {h.metaAnalysis && (
-                <div className="mt-4 p-4 bg-gradient-to-br from-paper-panel to-white border border-paper-border rounded-lg">
+                <div className="mt-4 p-4 border border-paper-border rounded-lg">
                   <div className="mb-4">
-                    <h3 className="text-lg font-bold text-black dark:text-white flex items-center gap-2">
-                      🔬 Synthesized Meta-Analysis
+                    <h3 className="text-lg font-bold text-black flex items-center gap-2">
+                       Synthesized Meta-Analysis
                       <span className="text-xs font-normal bg-green-primary text-green-text px-2 py-1 rounded">
                         {h.metaAnalysis.totalReplications} replications
                       </span>
@@ -1659,24 +1624,24 @@ export default function ExplorePage() {
 
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-4">
                     {/* Replication Summary */}
-                    <div className="bg-white dark:bg-gray-800 p-3 rounded border border-paper-border dark:border-gray-600">
-                      <div className="text-xs font-semibold text-gray-700 dark:text-gray-300 mb-2">📊 Replication Summary</div>
+                    <div className="bg-white p-3 rounded border border-paper-border">
+                      <div className="text-xs font-semibold text-gray-700 mb-2"> Replication Summary</div>
                       <div className="space-y-1 text-sm">
                         <div className="flex justify-between">
-                          <span className="text-gray-600 dark:text-gray-400">Total Replications:</span>
-                          <span className="font-bold text-black dark:text-white">{h.metaAnalysis.totalReplications}</span>
+                          <span className="text-gray-600">Total Replications:</span>
+                          <span className="font-bold text-black">{h.metaAnalysis.totalReplications}</span>
                         </div>
                         <div className="flex justify-between">
-                          <span className="text-gray-600 dark:text-gray-400">Successful:</span>
-                          <span className="font-bold text-green-900 dark:text-green-400">{h.metaAnalysis.successfulReplications}</span>
+                          <span className="text-gray-600">Successful:</span>
+                          <span className="font-bold text-green-900">{h.metaAnalysis.successfulReplications}</span>
                         </div>
                         <div className="flex justify-between">
-                          <span className="text-gray-600 dark:text-gray-400">Replication Rate:</span>
-                          <span className="font-bold text-blue-900 dark:text-blue-400">{h.metaAnalysis.replicationRate.toFixed(1)}%</span>
+                          <span className="text-gray-600">Replication Rate:</span>
+                          <span className="font-bold text-blue-900">{h.metaAnalysis.replicationRate.toFixed(1)}%</span>
                         </div>
-                        <div className="mt-2 pt-2 border-t border-gray-200 dark:border-gray-600">
+                        <div className="mt-2 pt-2 border-t border-gray-200">
                           <div className="flex justify-between items-center">
-                            <span className="text-gray-600 dark:text-gray-400">Strength of Evidence:</span>
+                            <span className="text-gray-600">Strength of Evidence:</span>
                             <span className={`text-xs font-bold px-2 py-1 rounded ${
                               h.metaAnalysis.strengthOfEvidence === "very-strong" ? "bg-green-100 text-green-900" :
                               h.metaAnalysis.strengthOfEvidence === "strong" ? "bg-lime-100 text-lime-900" :
@@ -1692,23 +1657,23 @@ export default function ExplorePage() {
                     </div>
 
                     {/* Effect Size & Confidence Interval */}
-                    <div className="bg-white dark:bg-gray-800 p-3 rounded border border-paper-border dark:border-gray-600">
-                      <div className="text-xs font-semibold text-gray-700 dark:text-gray-300 mb-2">📈 Effect Size</div>
+                    <div className="bg-white p-3 rounded border border-paper-border">
+                      <div className="text-xs font-semibold text-gray-700 mb-2"> Effect Size</div>
                       <div className="space-y-2 text-sm">
                         <div>
-                          <div className="text-gray-600 dark:text-gray-400 text-xs mb-1">Mean Effect Size</div>
+                          <div className="text-gray-600 text-xs mb-1">Mean Effect Size</div>
                           <div className="flex items-end gap-2">
-                            <span className="text-2xl font-bold text-purple-900 dark:text-purple-400">{h.metaAnalysis.meanEffectSize.toFixed(2)}</span>
-                            <span className="text-xs text-gray-600 dark:text-gray-400">(scale 0-1)</span>
+                            <span className="text-2xl font-bold text-purple-900">{h.metaAnalysis.meanEffectSize.toFixed(2)}</span>
+                            <span className="text-xs text-gray-600">(scale 0-1)</span>
                           </div>
                         </div>
-                        <div className="bg-purple-50 dark:bg-gray-700 p-2 rounded border border-purple-200 dark:border-purple-600">
-                          <div className="text-xs text-gray-600 dark:text-gray-400 mb-1">95% Confidence Interval</div>
-                          <div className="text-sm font-mono font-bold text-purple-900 dark:text-purple-400">
+                        <div className="bg-purple-50 p-2 rounded border border-purple-200">
+                          <div className="text-xs text-gray-600 mb-1">95% Confidence Interval</div>
+                          <div className="text-sm font-mono font-bold text-purple-900">
                             [{h.metaAnalysis.confidenceInterval.lower.toFixed(3)}, {h.metaAnalysis.confidenceInterval.upper.toFixed(3)}]
                           </div>
-                          <div className="text-xs text-gray-600 dark:text-gray-400 mt-1">
-                            We're 95% confident the true effect is in this range
+                          <div className="text-xs text-gray-600 mt-1">
+                            Approximate interval for the mean reported effect
                           </div>
                         </div>
                       </div>
@@ -1716,22 +1681,22 @@ export default function ExplorePage() {
                   </div>
 
                   {/* Variance Analysis */}
-                  <div className="mt-4 bg-white dark:bg-gray-800 p-3 rounded border border-paper-border dark:border-gray-600 text-black dark:text-white">
-                    <div className="text-xs font-semibold text-gray-700 mb-2">📊 Consistency Across Replications</div>
+                  <div className="mt-4 bg-white p-3 rounded border border-paper-border text-black">
+                    <div className="text-xs font-semibold text-gray-700 mb-2"> Consistency Across Replications</div>
                     <div className="grid grid-cols-3 gap-3 text-sm">
                       <div>
                         <div className="text-gray-600 text-xs">Standard Deviation</div>
-                        <div className="font-bold text-black dark:text-white">{h.metaAnalysis.varianceAnalysis.standardDeviation.toFixed(3)}</div>
+                        <div className="font-bold text-black">{h.metaAnalysis.varianceAnalysis.standardDeviation.toFixed(3)}</div>
                       </div>
                       <div>
                         <div className="text-gray-600 text-xs">Variance</div>
-                        <div className="font-bold text-black dark:text-white">{h.metaAnalysis.varianceAnalysis.variance.toFixed(4)}</div>
+                        <div className="font-bold text-black">{h.metaAnalysis.varianceAnalysis.variance.toFixed(4)}</div>
                       </div>
                       <div>
-                        <div className="text-gray-600 text-xs">Heterogeneity (I²)</div>
-                        <div className="font-bold text-black dark:text-white">{h.metaAnalysis.varianceAnalysis.heterogeneityIndex.toFixed(1)}%</div>
+                        <div className="text-gray-600 text-xs">Coefficient of variation</div>
+                        <div className="font-bold text-black">{h.metaAnalysis.meanEffectSize>0?(100*h.metaAnalysis.varianceAnalysis.standardDeviation/h.metaAnalysis.meanEffectSize).toFixed(1)+"%":"Not defined at zero mean"}</div>
                         <div className="text-xs text-gray-600 mt-1">
-                          {h.metaAnalysis.varianceAnalysis.heterogeneityIndex > 75 ? "High variation" :
+                          {h.metaAnalysis.meanEffectSize===0 ? "" : h.metaAnalysis.varianceAnalysis.heterogeneityIndex > 75 ? "High variation" :
                            h.metaAnalysis.varianceAnalysis.heterogeneityIndex > 50 ? "Moderate variation" :
                            "Consistent"}
                         </div>
@@ -1741,12 +1706,12 @@ export default function ExplorePage() {
 
                   {/* Failure Conditions */}
                   {h.metaAnalysis.failureConditions.length > 0 && (
-                    <div className="mt-4 bg-red-50 dark:bg-red-900/20 p-3 rounded border border-red-200 dark:border-red-700">
-                      <div className="text-xs font-semibold text-red-900 dark:text-red-300 mb-2">⚠️ Conditions Where Hypothesis Fails</div>
+                    <div className="mt-4 bg-red-50 p-3 rounded border border-red-200">
+                      <div className="text-xs font-semibold text-red-900 mb-2"> Conditions Where Hypothesis Fails</div>
                       <ul className="space-y-1 text-sm">
                         {h.metaAnalysis.failureConditions.map((condition, idx) => (
-                          <li key={idx} className="text-gray-700 dark:text-gray-300 flex gap-2">
-                            <span className="text-red-600 dark:text-red-400">•</span>
+                          <li key={idx} className="text-gray-700 flex gap-2">
+                            <span className="text-red-600">•</span>
                             <span>{condition}</span>
                           </li>
                         ))}
@@ -1760,18 +1725,20 @@ export default function ExplorePage() {
                 </div>
               )}
 
+              {!!h.replications?.length && <details className="record-detail"><summary>Replication reports ({h.replications.length})</summary>{h.replications.map(r=><p key={r.id}>{r.researcher} · {items.find(i=>i.id===r.forkId)?.title||"Archived fork"} · {r.outcomeConfirmed?"Confirmed":"Failed"} · Effect {r.effectSize} {r.notes}</p>)}</details>}
               {/* Submit Replication Result */}
-              {!h.metaAnalysis && h.forkCount! > 0 && h.parentId === undefined && (
+              {h.forkCount > 0 && (
                 <div className="mt-4 p-3 bg-white border border-dashed border-gray-300 rounded">
                   {!replicationHypoId || replicationHypoId !== h.id ? (
                     <button
-                      onClick={() => setReplicationHypoId(h.id)}
-                      className="w-full px-3 py-2 bg-paper-base border border-paper-border text-black dark:text-white rounded text-sm hover:bg-[hsl(var(--card))] font-medium transition"
+                      onClick={() => {setReplicationResearcher("");setReplicationOutcomeConfirmed(true);setReplicationNotes("");setReplicationEffectSize(0.5);chooseFork(items.find(i=>i.parentId===h.id)?.id||"");setReplicationHypoId(h.id)}}
+                      className="w-full px-3 py-2 bg-paper-base border border-paper-border text-black rounded text-sm hover:bg-[hsl(var(--card))] font-medium transition"
                     >
-                      📝 Report Replication Result
+                       Report Replication Result
                     </button>
                   ) : (
                     <div className="space-y-3">
+                      <label>Replication fork<select className="block p-2 w-full" value={forkChoice} onChange={e=>chooseFork(e.target.value)}>{items.filter(i=>i.parentId===h.id).map(i=><option key={i.id} value={i.id}>{i.title}</option>)}</select></label>
                       <div>
                         <label className="block text-xs font-semibold text-gray-700 mb-1">Researcher Name</label>
                         <input
@@ -1801,7 +1768,7 @@ export default function ExplorePage() {
                               onChange={() => setReplicationOutcomeConfirmed(false)}
                               className="w-4 h-4"
                             />
-                            <span className="text-gray-700">Failed ✗</span>
+                            <span className="text-gray-700">Failed </span>
                           </label>
                         </div>
                       </div>
@@ -1832,10 +1799,11 @@ export default function ExplorePage() {
                       <div className="flex gap-2">
                         <button
                           onClick={() => {
+                            if (!items.some(i=>i.id===forkChoice&&i.parentId===h.id))return alert("Choose a current fork.");
                             if (replicationResearcher.trim()) {
                               submitReplicationResult(
                                 h.id,
-                                h.id, // In real scenario, would reference fork ID
+                                forkChoice,
                                 replicationResearcher,
                                 replicationOutcomeConfirmed,
                                 replicationEffectSize,
@@ -1874,8 +1842,8 @@ export default function ExplorePage() {
                 <div className="mt-6 border-t border-paper-border pt-4 space-y-4">
                   {h.article && (
                     <div className="bg-green-950 border border-green-800 rounded p-4">
-                      <div className="text-sm text-green-300 font-semibold mb-2">📤 Published Article</div>
-                      
+                      <div className="text-sm text-green-300 font-semibold mb-2"> Published Article</div>
+
                       <div className="space-y-3">
                         <div>
                           <div className="text-xs text-green-400 mb-1">Conclusion</div>
@@ -1888,7 +1856,7 @@ export default function ExplorePage() {
                             <ul className="text-sm text-gray-300 space-y-1">
                               {h.article.sources.map((source, idx) => (
                                 <li key={idx} className="text-xs">
-                                  {idx + 1}. <a href={source} target="_blank" rel="noopener noreferrer" className="text-blue-400 hover:underline truncate block">{source}</a>
+                                  {idx + 1}. {/^https?:\/\//i.test(source)?<a href={source} target="_blank" rel="noopener noreferrer" className="text-blue-700 hover:underline">{source}</a>:source}
                                 </li>
                               ))}
                             </ul>
@@ -1906,7 +1874,7 @@ export default function ExplorePage() {
 
                   {h.draft && !h.article && (
                     <div className="bg-yellow-950 border border-yellow-800 rounded p-4">
-                      <div className="text-sm text-yellow-300 font-semibold mb-2">📝 Draft (Work in Progress)</div>
+                      <div className="text-sm text-yellow-300 font-semibold mb-2"> Draft (Work in Progress)</div>
                       <p className="text-gray-200 text-sm whitespace-pre-wrap">{h.draft}</p>
                     </div>
                   )}
@@ -1914,7 +1882,7 @@ export default function ExplorePage() {
                   {h.draft && h.article && (
                     <details className="bg-paper-panel border border-paper-border rounded p-3">
                       <summary className="cursor-pointer text-sm text-gray-400 hover:text-gray-300">
-                        📝 View Draft (Work in Progress)
+                         View Draft (Work in Progress)
                       </summary>
                       <div className="mt-3 pt-3 border-t border-paper-border">
                         <p className="text-gray-200 text-sm whitespace-pre-wrap">{h.draft}</p>
@@ -1927,7 +1895,7 @@ export default function ExplorePage() {
               {/* Change History Section - For Shared Hypotheses */}
               {h.isShared && h.changeHistory && h.changeHistory.length > 0 && (
                 <div className="mt-6 border-t border-paper-border pt-4">
-                  <div className="text-sm text-black font-medium mb-3">📋 Collaboration Activity</div>
+                  <div className="text-sm text-black font-medium mb-3"> Collaboration Activity</div>
                   <div className="space-y-2 max-h-48 overflow-y-auto">
                     {h.changeHistory.map((change) => (
                       <div key={change.id} className="bg-paper-panel rounded p-3 text-xs">
@@ -1943,51 +1911,53 @@ export default function ExplorePage() {
               )}
 
               {/* Private Sandbox Settings */}
-              {showPrivacySettings === h.id && h.owner === currentUser && (
+              {showPrivacySettings === h.id && (
                 <div className="mt-4 border border-paper-border bg-paper-panel rounded p-4">
-                  <div className="text-sm font-semibold text-gray-900 mb-3">🔒 Privacy Settings</div>
-                  
+                  <div className="text-sm font-semibold text-gray-900 mb-3"> Privacy Settings</div>
+
                   <div className="space-y-3">
                     {/* Toggle Privacy */}
                     <div className="flex items-center gap-3 pb-3 border-b border-paper-border">
                       <button
                         onClick={() => {
-                          const updated = items.map(item => 
+                          const updated = items.map(item =>
                             item.id === h.id ? togglePrivacy(item, currentUser) : item
                           );
                           saveHypotheses(updated);
                           setItems(updated);
                         }}
                         className={`px-3 py-2 rounded text-sm font-medium transition ${
-                          h.isPrivate 
-                            ? "bg-red-100 text-red-700 hover:bg-red-200" 
+                          h.isPrivate
+                            ? "bg-red-100 text-red-700 hover:bg-red-200"
                             : "bg-green-100 text-green-700 hover:bg-green-200"
                         }`}
                       >
-                        {h.isPrivate ? "🔒 Make Public" : "🌐 Make Private"}
+                        {h.isPrivate ? " Make Public" : " Make Private"}
                       </button>
                       <span className="text-xs text-gray-600">
-                        {h.isPrivate ? "Only you and collaborators can see" : "Everyone can see"}
+                        {h.isPrivate ? "Hidden from Home and Discover. Anyone using this browser can still open it." : "Shown on Home and Discover in this browser."}
                       </span>
                     </div>
 
-                    {/* Invite Collaborators (for private hypotheses) */}
+                    {/* Local invitations (no email sent) (for private hypotheses) */}
                     {h.isPrivate && (
                       <div className="space-y-2 pt-2">
-                        <div className="text-xs font-semibold text-black dark:text-white">Invite Collaborators</div>
+                        <div className="text-xs font-semibold text-black">Local invitations (no email sent)</div>
                         <div className="flex gap-2">
                           <input
                             type="email"
                             placeholder="collaborator@example.com"
                             value={inviteeEmail}
                             onChange={(e) => setInviteeEmail(e.target.value)}
-                            className="flex-1 px-2 py-1 text-sm rounded border border-[hsl(var(--border))] bg-[hsl(var(--card))] text-black dark:text-white placeholder:text-gray-500 dark:placeholder:text-gray-400 focus:outline-none focus:border-green-primary focus:ring-1 focus:ring-[hsl(var(--ring))]"
+                            className="flex-1 px-2 py-1 text-sm rounded border border-[hsl(var(--border))] bg-[hsl(var(--card))] text-black placeholder:text-gray-500 focus:outline-none focus:border-green-primary focus:ring-1 focus:ring-[hsl(var(--ring))]"
                           />
                           <button
                             onClick={() => {
+                              if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(inviteeEmail.trim()))return alert("Enter a valid email address.");
+                              if(h.privateInvitations?.some(i=>i.email.toLowerCase()===inviteeEmail.trim().toLowerCase()))return alert("Already invited.");
                               if (inviteeEmail.trim()) {
                                 const updated = items.map(item =>
-                                  item.id === h.id ? inviteCollaborator(item, inviteeEmail, currentUser) : item
+                                  item.id === h.id ? inviteCollaborator(item, inviteeEmail.trim(), currentUser) : item
                                 );
                                 saveHypotheses(updated);
                                 setItems(updated);
@@ -2002,10 +1972,10 @@ export default function ExplorePage() {
 
                         {/* Show pending invitations */}
                         {h.privateInvitations && h.privateInvitations.filter(inv => inv.status === "pending").length > 0 && (
-                          <div className="text-xs text-black dark:text-white bg-paper-base p-2 rounded mt-2 border border-paper-border">
+                          <div className="text-xs text-black bg-paper-base p-2 rounded mt-2 border border-paper-border">
                             <div className="font-semibold mb-1">Pending Invitations:</div>
                             {h.privateInvitations.filter(inv => inv.status === "pending").map(inv => (
-                              <div key={inv.id} className="text-xs">{inv.email}</div>
+                              <div key={inv.id} className="text-xs">{inv.email} <button className="rounded px-2 py-1" onClick={()=>{const updated=items.map(item=>item.id===h.id?acceptInvitation(item,inv.email):item);saveHypotheses(updated);setItems(updated)}}>Accept locally</button></div>
                             ))}
                           </div>
                         )}
@@ -2026,10 +1996,10 @@ export default function ExplorePage() {
                           }}
                           className="px-3 py-2 text-sm font-medium rounded bg-green-primary text-green-text hover:bg-green-hover transition w-full"
                         >
-                          📤 Publish to Public
+                           Publish locally
                         </button>
                         <div className="text-xs text-gray-600 mt-2">
-                          Once published, this hypothesis will be visible to everyone and cannot be made private again.
+                          Shows this study on Home and Discover. No data leaves the browser.
                         </div>
                       </div>
                     )}
@@ -2040,26 +2010,26 @@ export default function ExplorePage() {
               {/* Linked Papers Section */}
               {h.linkedPapers && h.linkedPapers.length > 0 && (
                 <div className="mt-4 border border-blue-300 bg-blue-50 rounded p-4">
-                  <div className="text-sm font-semibold text-blue-900 mb-3">🔗 Linked Research Papers ({h.linkedPapers.length})</div>
+                  <div className="text-sm font-semibold text-blue-900 mb-3"> Linked Research Papers ({h.linkedPapers.length})</div>
                   <div className="space-y-2">
                     {h.linkedPapers.map((paper) => (
                       <div key={paper.id} className="bg-white border border-blue-200 rounded p-3">
                         <div className="flex justify-between items-start gap-3">
                           <div className="flex-1 min-w-0">
-                            <div className="font-medium text-black dark:text-white text-sm mb-1 break-words">{paper.title}</div>
+                            <div className="font-medium text-black text-sm mb-1 break-words">{paper.title}</div>
                             {paper.authors.length > 0 && (
                               <div className="text-xs text-gray-600 mb-1">
                                 {paper.authors.slice(0, 3).join(", ")}{paper.authors.length > 3 ? " et al." : ""}
                               </div>
                             )}
                             <div className="flex gap-3 text-xs text-gray-600 flex-wrap">
-                              {paper.year && <span>📅 {paper.year}</span>}
+                              {paper.year && <span> {paper.year}</span>}
                               {paper.citationCount > 0 && (
-                                <span className="text-blue-600 font-medium">🔗 {paper.citationCount} citations</span>
+                                <span className="text-blue-600 font-medium"> {paper.citationCount} citations</span>
                               )}
                               {paper.doi && (
                                 <span className="font-mono text-blue-600">
-                                  DOI: {paper.doi.split("/").slice(-1)[0]}
+                                  DOI: {paper.doi.replace(/^https?:\/\/(?:dx\.)?doi\.org\//i,"")}
                                 </span>
                               )}
                             </div>
@@ -2084,7 +2054,7 @@ export default function ExplorePage() {
               {/* Real-World Impact Section */}
               {showImpactDialog === h.id && (
                 <div className="mt-4 border border-amber-300 bg-amber-50 rounded p-4">
-                  <div className="text-sm font-semibold text-amber-900 mb-3">🌍 Real-World Impact</div>
+                  <div className="text-sm font-semibold text-amber-900 mb-3"> Real-World Impact</div>
 
                   {h.realWorldImpact?.hasImpact ? (
                     <div className="space-y-3 pb-3 border-b border-amber-200">
@@ -2100,8 +2070,8 @@ export default function ExplorePage() {
                         <div>
                           <strong className="text-amber-900">Implementation Date:</strong>
                           <p className="text-amber-700">
-                            {h.realWorldImpact?.implementationDate 
-                              ? new Date(h.realWorldImpact?.implementationDate as string).toLocaleDateString()
+                            {h.realWorldImpact?.implementationDate
+                              ? new Date(h.realWorldImpact.implementationDate).toLocaleDateString(undefined,{timeZone:"UTC"})
                               : "Not specified"}
                           </p>
                         </div>
@@ -2111,7 +2081,7 @@ export default function ExplorePage() {
                         <div className="flex gap-1 mt-1 flex-wrap">
                           {h.realWorldImpact?.impactTypes.map((type) => (
                             <span key={type} className="text-xs bg-amber-200 text-amber-900 px-2 py-1 rounded">
-                              {getImpactTypeEmoji(type)} {type.charAt(0).toUpperCase() + type.slice(1)}
+                              {type.charAt(0).toUpperCase() + type.slice(1)}
                             </span>
                           ))}
                         </div>
@@ -2124,13 +2094,13 @@ export default function ExplorePage() {
                             rel="noopener noreferrer"
                             className="text-xs text-blue-600 hover:text-blue-800 underline"
                           >
-                            📌 View Evidence
+                             View Evidence
                           </a>
                         </div>
                       )}
                       <div className="text-xs text-gray-600 mt-2 pt-2 border-t border-amber-200">
                         Added by {h.realWorldImpact?.addedBy} on{" "}
-                        {h.realWorldImpact?.addedAt 
+                        {h.realWorldImpact?.addedAt
                           ? new Date(h.realWorldImpact?.addedAt as string).toLocaleDateString()
                           : "Unknown date"}
                       </div>
@@ -2161,7 +2131,7 @@ export default function ExplorePage() {
                                   : "bg-amber-200 text-amber-800 hover:bg-amber-300"
                               }`}
                             >
-                              {getImpactTypeEmoji(type)} {type.charAt(0).toUpperCase() + type.slice(1)}
+                              {type.charAt(0).toUpperCase() + type.slice(1)}
                             </button>
                           ))}
                         </div>
@@ -2214,7 +2184,8 @@ export default function ExplorePage() {
                       <div className="flex gap-2">
                         <button
                           onClick={() => {
-                            if (impactDescription && impactImplementedBy && impactImplementationDate && impactTypes.length > 0) {
+                            if(impactUrl && !/^https?:\/\//i.test(impactUrl))return alert("Use an http or https evidence link.");
+                            if (impactDescription.trim() && impactImplementedBy.trim() && impactImplementationDate && impactTypes.length > 0) {
                               const updated = items.map((item) =>
                                 item.id === h.id
                                   ? addRealWorldImpact(
@@ -2267,32 +2238,32 @@ export default function ExplorePage() {
 
               {/* Comments Section */}
               <div className="mt-6 border-t border-paper-border pt-4">
-                <div className="text-sm text-black dark:text-white font-medium mb-3">💬 Discussion ({h.comments?.length ?? 0})</div>
+                <div className="text-sm text-black font-medium mb-3"> Discussion ({h.comments?.length ?? 0})</div>
 
                 {/* Comments Display */}
                 <div className="space-y-3 mb-4 max-h-48 overflow-y-auto">
                   {h.comments && h.comments.length > 0 ? (
                     h.comments.map((comment) => {
-                      const profile = comment.reviewerProfile;
+                      const profile = loadReviewerProfiles().find(p=>p.name.toLowerCase()===comment.author.toLowerCase()) || comment.reviewerProfile;
                       const weight = profile ? getReviewWeight(profile) : 0.5;
                       const reliability = profile ? calculateReliabilityScore(profile) : 0;
-                      
+
                       return (
-                        <div key={comment.id} className={`bg-paper-panel dark:bg-gray-800 rounded p-3 text-sm border-l-4 ${profile && profile.successfulReplications > 0 ? 'border-green-600' : 'border-paper-border'}`}>
+                        <div key={comment.id} className={`bg-paper-panel  rounded p-3 text-sm border-l-4 ${profile && profile.successfulReplications > 0 ? 'border-green-600' : 'border-paper-border'}`}>
                           <div className="flex items-start justify-between gap-2 mb-1">
                             <div className="flex-1">
-                              <div className="font-medium text-black dark:text-white flex items-center gap-2">
+                              <div className="font-medium text-black flex items-center gap-2">
                                 {comment.author}
                                 {profile && (
-                                  <span className="text-xs bg-paper-base dark:bg-gray-700 text-green-primary px-2 py-0.5 rounded border border-paper-border dark:border-gray-600">
-                                    ⭐ {reliability}% reliable
+                                  <span className="text-xs bg-paper-base text-green-primary px-2 py-0.5 rounded border border-paper-border">
+                                    {profile.totalReviews ? reliability+"% confirmed" : "No replications"}
                                   </span>
                                 )}
                               </div>
                               {profile && profile.expertiseTags && profile.expertiseTags.length > 0 && (
                                 <div className="flex gap-1 mt-1 flex-wrap">
                                   {profile.expertiseTags.map((tag, idx) => (
-                                    <span key={idx} className="text-xs bg-indigo-100 dark:bg-indigo-900/30 text-indigo-800 dark:text-indigo-300 px-1.5 py-0.5 rounded">
+                                    <span key={idx} className="text-xs bg-indigo-100 text-indigo-800 px-1.5 py-0.5 rounded">
                                       {tag}
                                     </span>
                                   ))}
@@ -2301,23 +2272,23 @@ export default function ExplorePage() {
                             </div>
                             <button
                               onClick={() => handleDeleteComment(h.id, comment.id)}
-                              className="text-xs text-red-600 dark:text-red-400 hover:text-red-800 dark:hover:text-red-300"
+                              className="text-xs text-red-600 hover:text-red-800"
                               title="Delete comment"
                             >
-                              ✕
+                              ×
                             </button>
                           </div>
-                          <p className="text-black dark:text-gray-200 mb-2">{comment.message}</p>
-                          <div className="flex items-center justify-between text-xs text-black/60 dark:text-gray-400">
+                          <p className="text-black mb-2">{comment.message}</p>
+                          <div className="flex items-center justify-between text-xs text-black/60">
                             <span>{new Date(comment.createdAt).toLocaleString()}</span>
                             {profile && (
                               <span title={`Weight: ${weight.toFixed(2)}x (${profile.successfulReplications}/${profile.totalReviews} successful)`}>
-                                💪 {weight.toFixed(2)}x weight
+                                 {weight.toFixed(2)}x weight
                               </span>
                             )}
                           </div>
                           {profile && profile.successfulReplications > 0 && (
-                            <div className="mt-2 text-xs text-green-800 dark:text-green-300 bg-green-50 dark:bg-green-900/30 p-1 rounded">
+                            <div className="mt-2 text-xs text-green-800 bg-green-50 p-1 rounded">
                               ✓ {profile.successfulReplications} successful replication{profile.successfulReplications !== 1 ? 's' : ''}
                             </div>
                           )}
@@ -2325,13 +2296,13 @@ export default function ExplorePage() {
                           <div className="mt-3 flex flex-wrap gap-1">
                             {(['👍', '❤️', '🎯', '💡', '⚠️'] as const).map((emoji) => {
                               const reaction = comment.reactions?.find((r: any) => r.emoji === emoji);
-                              const userReacted = reaction?.users.includes(user?.email || '') || false;
+                              const userReacted = reaction?.users.includes('This browser') || false;
                               const count = reaction?.users.length || 0;
                               return (
                                 <button
                                   key={emoji}
                                   onClick={() => {
-                                    const updatedHypo = { ...h };
+                                    const updatedHypo = structuredClone(h);
                                     if (!updatedHypo.comments) updatedHypo.comments = [];
                                     const commentIndex = updatedHypo.comments.findIndex((c: any) => c.id === comment.id);
                                     if (commentIndex !== -1) {
@@ -2340,30 +2311,31 @@ export default function ExplorePage() {
                                       }
                                       const currentReaction = updatedHypo.comments[commentIndex].reactions.find((r: any) => r.emoji === emoji);
                                       if (currentReaction) {
-                                        const userIdx = currentReaction.users.indexOf(user?.email || '');
+                                        const userIdx = currentReaction.users.indexOf('This browser');
                                         if (userIdx !== -1) {
                                           currentReaction.users.splice(userIdx, 1);
                                         } else {
-                                          currentReaction.users.push(user?.email || '');
+                                          currentReaction.users.push('This browser');
                                         }
                                       } else {
                                         updatedHypo.comments[commentIndex].reactions.push({
                                           emoji,
-                                          users: [user?.email || '']
+                                          users: ['This browser']
                                         });
                                       }
                                       const updated = items.map((hyp: any) => hyp.id === h.id ? updatedHypo : hyp);
+                                      saveHypotheses(updated);
                                       setItems(updated);
                                     }
                                   }}
                                   className={`flex items-center gap-0.5 px-2 py-1 rounded text-xs transition-colors ${
                                     userReacted
-                                      ? 'bg-blue-200 dark:bg-blue-900 text-blue-800 dark:text-blue-200'
-                                      : 'bg-paper-base dark:bg-gray-700 text-black/70 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-600'
+                                      ? 'bg-blue-200  text-blue-800 '
+                                      : 'bg-paper-base  text-black/70  hover:bg-gray-200 '
                                   }`}
                                   title={count > 0 ? `${reaction?.users.join(', ')}` : ''}
                                 >
-                                  <span>{emoji}</span>
+                                  <span>{{'👍':'Agree','❤️':'Appreciate','🎯':'On target','💡':'Insightful','⚠️':'Concern'}[emoji]}</span>
                                   {count > 0 && <span className="text-xs font-medium">{count}</span>}
                                 </button>
                               );
@@ -2417,7 +2389,7 @@ export default function ExplorePage() {
                   </div>
                 ) : (
                   <button
-                    onClick={() => setCommentingId(h.id)}
+                    onClick={() => {setCommentAuthor("");setCommentMessage("");setCommentingId(h.id)}}
                     className="w-full bg-white border border-black/30 text-black px-3 py-1 rounded text-sm hover:bg-gray-50 font-medium"
                   >
                     Add Comment
@@ -2433,7 +2405,7 @@ export default function ExplorePage() {
         <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 z-50">
           <div className="bg-gray-100 rounded-lg border border-paper-border p-6 max-w-md w-full">
             <h3 className="text-lg font-semibold mb-4">Create a Fork</h3>
-            
+
             <div className="space-y-4">
               <div>
                 <label className="block text-sm text-gray-800 font-medium mb-1">
@@ -2443,7 +2415,7 @@ export default function ExplorePage() {
                   type="text"
                   value={forkTitle}
                   onChange={(e) => setForkTitle(e.target.value)}
-                  className="w-full rounded bg-paper-panel border border-paper-border p-2 text-black dark:text-white focus:border-blue-500 focus:outline-none"
+                  className="w-full rounded bg-paper-panel border border-paper-border p-2 text-black focus:border-blue-500 focus:outline-none"
                   placeholder="Enter a title for this fork"
                   autoFocus
                 />
@@ -2463,7 +2435,7 @@ export default function ExplorePage() {
                       onChange={(e) => setForkReason(e.target.value as "verify" | "build" | "disprove")}
                       className="w-4 h-4"
                     />
-                    <span className="text-sm text-gray-800">🔍 Verify - Test for repeatable results</span>
+                    <span className="text-sm text-gray-800"> Verify - Test for repeatable results</span>
                   </label>
                   <label className="flex items-center gap-2 cursor-pointer">
                     <input
@@ -2474,7 +2446,7 @@ export default function ExplorePage() {
                       onChange={(e) => setForkReason(e.target.value as "verify" | "build" | "disprove")}
                       className="w-4 h-4"
                     />
-                    <span className="text-sm text-gray-800">🔨 Build - Extend or improve the idea</span>
+                    <span className="text-sm text-gray-800"> Build - Extend or improve the idea</span>
                   </label>
                   <label className="flex items-center gap-2 cursor-pointer">
                     <input
@@ -2485,7 +2457,7 @@ export default function ExplorePage() {
                       onChange={(e) => setForkReason(e.target.value as "verify" | "build" | "disprove")}
                       className="w-4 h-4"
                     />
-                    <span className="text-sm text-gray-800">❌ Disprove - Challenge or refute</span>
+                    <span className="text-sm text-gray-800"> Disprove - Challenge or refute</span>
                   </label>
                 </div>
               </div>
@@ -2513,8 +2485,8 @@ export default function ExplorePage() {
       {collaborationHypoId && (
         <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 z-50">
           <div className="bg-gray-100 rounded-lg border border-paper-border p-6 max-w-md w-full">
-            <h3 className="text-lg font-semibold mb-4">🤝 Request to Collaborate</h3>
-            
+            <h3 className="text-lg font-semibold mb-4"> Request to Collaborate</h3>
+
             <div className="space-y-4">
               <div>
                 <label className="block text-sm text-gray-800 font-medium mb-1">

@@ -1,0 +1,35 @@
+export const recordsKey = 'hypotheses_v1';
+type Study = {id:string; parentId?:string; forkCount?:number; comments?:unknown[]; replications?:unknown[]};
+export function summarize(items:Study[]) {
+ return {
+   hypotheses:items.length,
+   forks:items.filter(p=>p.parentId).length,
+   replications:items.reduce((n,p)=>n+(p.replications?.length??0),0),
+   comments:items.reduce((n,p)=>n+(p.comments?.length??0),0)
+ };
+}
+export function recount<T extends Study>(items:T[]):T[] {
+ const counts=new Map<string,number>();
+ for(const p of items) if(p.parentId) counts.set(p.parentId,(counts.get(p.parentId)||0)+1);
+ return items.map(p=>({...p,forkCount:counts.get(p.id)||0}));
+}
+export function observeWorkspace(refresh:()=>void) {
+ const listener=(e:StorageEvent)=>{if(!e.key || [recordsKey,'notebooks_v1','collaboration_requests_v1'].includes(e.key))refresh()};
+ window.addEventListener('storage',listener);
+ window.addEventListener('pageshow',refresh);
+ return ()=>{window.removeEventListener('storage',listener);window.removeEventListener('pageshow',refresh)};
+}
+export function readStudies<T extends Study>():T[]{
+ const data=JSON.parse(localStorage.getItem(recordsKey)??'[]');
+ if(!Array.isArray(data)) throw new Error('Unexpected research data format');
+ return recount<T>(data);
+}
+export function saveRecords<T extends Study>(items:T[]){
+ // Never replace an unreadable data set with an empty one.
+ try{readStudies();localStorage.setItem(recordsKey,JSON.stringify(recount(items)))}
+ catch(e){alert('Changes could not be saved. Check browser storage and attachment sizes. Your earlier records are unchanged.');throw e}
+}
+export function sameOutcome(a:string,b:string){
+ const normalize=(value:string)=>value.trim().toLowerCase().replace(/\s+/g,' ').replace(/[.!?]+$/,'');
+ return normalize(a)===normalize(b)
+}

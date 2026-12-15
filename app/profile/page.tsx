@@ -1,4 +1,5 @@
 "use client";
+import {observeWorkspace,readStudies,recount,saveRecords,sameOutcome} from "../workspace";
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
@@ -58,6 +59,7 @@ type Hypothesis = {
   claim: string;
   method: string;
   createdAt: string;
+  owner?:string; isPrivate?:boolean;
   parentId?: string;
   forkCount: number;
   forkReason?: "verify" | "build" | "disprove";
@@ -136,19 +138,12 @@ type Notebook = {
 const STORAGE_KEY = "hypotheses_v1";
 const NOTEBOOKS_KEY = "notebooks_v1";
 
-function loadHypotheses(): Hypothesis[] {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
+function loadHypotheses():Hypothesis[]{
+  try{return readStudies<Hypothesis>()}catch{return []}
 }
 
 function saveHypotheses(items: Hypothesis[]) {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(items));
+  saveRecords(items);
 }
 
 function loadNotebooks(): Notebook[] {
@@ -175,19 +170,19 @@ function addChangeToHistory(
   if (!updated.changeHistory) {
     updated.changeHistory = [];
   }
-  
+
   const newChange = {
     id: Date.now().toString(),
     author,
     action,
     timestamp: new Date().toISOString(),
   };
-  
+
   updated.changeHistory.push(newChange);
   return updated as Hypothesis;
 }
 
-const COLORS = ["#3b82f6", "#ef4444", "#10b981", "#f59e0b", "#8b5cf6", "#ec4899"];
+const COLORS = ["#235c9f", "#b25740", "#237876", "#a57629", "#647590", "#81564b"];
 
 function DataTableDisplay({ dataTable }: { dataTable?: Hypothesis["dataTable"] }) {
   if (!dataTable) return null;
@@ -230,19 +225,19 @@ function ChartDisplay({ chartData }: { chartData?: Hypothesis["chartData"] }) {
         <ResponsiveContainer width="100%" height={300}>
           {chartData.type === "bar" && (
             <BarChart data={chartData.data}>
-              <CartesianGrid strokeDasharray="3 3" stroke="#404040" />
-              <XAxis dataKey="name" stroke="#a3a3a3" />
-              <YAxis stroke="#a3a3a3" />
-              <Tooltip contentStyle={{ backgroundColor: "#262626", border: "1px solid #404040" }} />
+              <CartesianGrid strokeDasharray="3 3" stroke="#d5dee9" />
+              <XAxis dataKey="name" stroke="#53677d" />
+              <YAxis stroke="#53677d" />
+              <Tooltip contentStyle={{ backgroundColor: "#ffffff", border: "1px solid #d5dee9" }} />
               <Bar dataKey={chartData.dataKey} fill={COLORS[0]} />
             </BarChart>
           )}
           {chartData.type === "line" && (
             <LineChart data={chartData.data}>
-              <CartesianGrid strokeDasharray="3 3" stroke="#404040" />
-              <XAxis dataKey="name" stroke="#a3a3a3" />
-              <YAxis stroke="#a3a3a3" />
-              <Tooltip contentStyle={{ backgroundColor: "#262626", border: "1px solid #404040" }} />
+              <CartesianGrid strokeDasharray="3 3" stroke="#d5dee9" />
+              <XAxis dataKey="name" stroke="#53677d" />
+              <YAxis stroke="#53677d" />
+              <Tooltip contentStyle={{ backgroundColor: "#ffffff", border: "1px solid #d5dee9" }} />
               <Line type="monotone" dataKey={chartData.dataKey} stroke={COLORS[0]} />
             </LineChart>
           )}
@@ -261,7 +256,7 @@ function ChartDisplay({ chartData }: { chartData?: Hypothesis["chartData"] }) {
                   <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
                 ))}
               </Pie>
-              <Tooltip contentStyle={{ backgroundColor: "#262626", border: "1px solid #404040" }} />
+              <Tooltip contentStyle={{ backgroundColor: "#ffffff", border: "1px solid #d5dee9" }} />
             </PieChart>
           )}
         </ResponsiveContainer>
@@ -282,20 +277,24 @@ export default function ProfilePage() {
   const [notebooks, setNotebooks] = useState<Notebook[]>([]);
   const [selectedHypoForNotebook, setSelectedHypoForNotebook] = useState<string | null>(null);
   const [notebookTitle, setNotebookTitle] = useState("");
+  const [notes,setNotes]=useState<string[]>([]);
   const [editingNotebookId, setEditingNotebookId] = useState<string | null>(null);
 
   useEffect(() => {
-    setItems(loadHypotheses());
+    function refresh(){
+    const studies=loadHypotheses();setItems(studies);
     setNotebooks(loadNotebooks());
     // Load collaboration requests
     const requestsKey = "collaboration_requests_v1";
     try {
       const raw = localStorage.getItem(requestsKey);
       const requests = raw ? JSON.parse(raw) : [];
-      setCollaborationRequests(requests.filter((r: any) => r.status === "pending"));
+      setCollaborationRequests(requests.filter((r: any) => r.status === "pending" && studies.some(h=>h.id===r.hypothesisId)));
     } catch {
       setCollaborationRequests([]);
     }
+    }
+    refresh();return observeWorkspace(refresh);
   }, []);
 
   const sorted = useMemo(() => {
@@ -331,7 +330,7 @@ export default function ProfilePage() {
       return;
     }
     console.log("Deleting hypothesis:", id);
-    const updated = items.filter((h) => h.id !== id);
+    const updated = recount(items.filter((h) => h.id !== id));
     saveHypotheses(updated);
     setItems(updated);
     console.log("Hypothesis deleted");
@@ -362,6 +361,8 @@ export default function ProfilePage() {
       method: parentHypo.method,
       createdAt: new Date().toISOString(),
       parentId: forkingId,
+      isPrivate:parentHypo.isPrivate, owner:parentHypo.owner, methodLocked:true,
+      methodVersions:[{id:"1",version:1,content:parentHypo.method,lockedAt:new Date().toISOString(),lockedBy:parentHypo.owner||"Local researcher"}],
       forkCount: 0,
       forkReason: forkReason,
     };
@@ -425,12 +426,12 @@ export default function ProfilePage() {
             },
           ],
         };
-        
+
         // Track change if shared
         if (updated.isShared) {
           updated = addChangeToHistory(updated, commentAuthor, `Added comment: "${commentMessage.substring(0, 50)}..."`);
         }
-        
+
         return updated;
       }
       return h;
@@ -465,27 +466,27 @@ export default function ProfilePage() {
 
   function handleCollaborationResponse(requestId: string, accepted: boolean) {
     console.log(`Collaboration request ${accepted ? "accepted" : "denied"}:`, requestId);
-    
+
     const requestsKey = "collaboration_requests_v1";
     const request = collaborationRequests.find((r) => r.id === requestId);
-    
-    const updated = collaborationRequests.map((r) => 
+
+    const updated = collaborationRequests.map((r) =>
       r.id === requestId ? { ...r, status: accepted ? "accepted" : "denied" } : r
     );
-    
+
     // Also update all requests in localStorage
     let allRequests: any[] = [];
     try {
       const raw = localStorage.getItem(requestsKey);
       allRequests = raw ? JSON.parse(raw) : [];
     } catch {}
-    
+
     const updatedAll = allRequests.map((r) =>
       r.id === requestId ? { ...r, status: accepted ? "accepted" : "denied" } : r
     );
-    
+
     localStorage.setItem(requestsKey, JSON.stringify(updatedAll));
-    
+
     // If accepted, create a shared hypothesis and shared notebook on both accounts
     if (accepted && request) {
       const hypothesis = items.find((h) => h.id === request.hypothesisId);
@@ -493,7 +494,9 @@ export default function ProfilePage() {
         // Create shared hypothesis with both users as collaborators
         const sharedHypothesisId = Date.now().toString();
         const sharedHypothesis: Hypothesis = {
-          ...hypothesis,
+          title:hypothesis.title+" (collaboration)", claim:hypothesis.claim,method:hypothesis.method,
+          owner:hypothesis.owner,isPrivate:hypothesis.isPrivate,methodLocked:hypothesis.methodLocked,
+          methodVersions:hypothesis.methodVersions,createdAt:new Date().toISOString(),forkCount:0,
           id: sharedHypothesisId,
           isShared: true,
           collaborators: [request.requester], // The acceptor's name
@@ -547,11 +550,11 @@ export default function ProfilePage() {
         console.log("Shared notebook created:", sharedNotebook);
       }
     }
-    
+
     setCollaborationRequests(updated.filter((r) => r.status === "pending"));
-    
+
     if (accepted) {
-      alert(`Collaboration accepted! A shared hypothesis has been created for both of you.`);
+      alert(`Collaboration accepted! A local study and notebook were created in this browser.`);
     }
   }
 
@@ -597,63 +600,63 @@ export default function ProfilePage() {
   }
 
   return (
-    <main>
+    <main className="researcher">
       {/* Header */}
-      <div className="mb-12 animate-slide-up">
+      <div className="mb-12">
         <div className="flex items-start justify-between gap-4">
           <div>
-            <h1 className="text-5xl font-black bg-clip-text text-transparent bg-gradient-to-r from-blue-600 to-purple-600 dark:from-blue-400 dark:to-purple-400 mb-2">
-              👨‍🔬 Your Profile
+            <h1 className="text-5xl font-semibold mb-2">
+               Research profile
             </h1>
-            <p className="text-lg text-gray-600 dark:text-gray-400">
+            <p className="text-lg text-gray-600">
               Track your hypotheses, achievements, and research impact.
             </p>
           </div>
           <Link
             href="/new"
-            className="px-6 py-3 rounded-xl bg-gradient-to-r from-blue-600 to-purple-600 text-white font-bold hover:shadow-lg hover:shadow-blue-500/50 transition-all duration-300 hover:scale-105"
+            className="px-6 py-3 rounded-lg text-white font-bold transition-all duration-300"
           >
-            ✨ Create New
+             New hypothesis
           </Link>
         </div>
       </div>
 
       {/* Animated Stats Grid */}
       {/* eslint-disable-next-line @next/next/no-inline-styles */}
-      <div className="grid gap-4 sm:grid-cols-4 mb-8 animate-slide-up animation-delay-50">
-        <div className="relative overflow-hidden rounded-2xl p-6 backdrop-blur-md bg-white/40 dark:bg-gray-900/40 border border-white/60 dark:border-gray-700/60 hover:border-blue-400/60 dark:hover:border-blue-400/40 transition-all duration-300 hover:shadow-xl hover:shadow-blue-500/10">
-          <div className="absolute inset-0 bg-gradient-to-br from-blue-600/0 to-purple-600/0 hover:from-blue-600/5 hover:to-purple-600/5 transition duration-300"></div>
+      <div className="grid gap-4 sm:grid-cols-4 mb-8">
+        <div className="relative overflow-hidden rounded-lg p-6 bg-white/40 border border-white/60 hover:border-blue-400/60 transition-all duration-300">
+
           <div className="relative z-10">
-            <div className="text-3xl mb-2">📊</div>
-            <div className="text-sm text-gray-600 dark:text-gray-400 font-medium">Total Hypotheses</div>
-            <div className="mt-3 text-3xl font-black text-blue-600 dark:text-blue-400">{stats.total}</div>
+
+            <div className="text-sm text-gray-600 font-medium">Total Hypotheses</div>
+            <div className="mt-3 text-3xl font-semibold text-blue-600">{stats.total}</div>
           </div>
         </div>
 
-        <div className="relative overflow-hidden rounded-2xl p-6 backdrop-blur-md bg-white/40 dark:bg-gray-900/40 border border-white/60 dark:border-gray-700/60 hover:border-green-400/60 dark:hover:border-green-400/40 transition-all duration-300 hover:shadow-xl hover:shadow-green-500/10">
-          <div className="absolute inset-0 bg-gradient-to-br from-green-600/0 to-emerald-600/0 hover:from-green-600/5 hover:to-emerald-600/5 transition duration-300"></div>
+        <div className="relative overflow-hidden rounded-lg p-6 bg-white/40 border border-white/60 hover:border-green-400/60 transition-all duration-300">
+
           <div className="relative z-10">
-            <div className="text-3xl mb-2">💡</div>
-            <div className="text-sm text-gray-600 dark:text-gray-400 font-medium">Original Ideas</div>
-            <div className="mt-3 text-3xl font-black text-green-600 dark:text-green-400">{stats.originalHypos}</div>
+
+            <div className="text-sm text-gray-600 font-medium">Original Ideas</div>
+            <div className="mt-3 text-3xl font-semibold text-green-600">{stats.originalHypos}</div>
           </div>
         </div>
 
-        <div className="relative overflow-hidden rounded-2xl p-6 backdrop-blur-md bg-white/40 dark:bg-gray-900/40 border border-white/60 dark:border-gray-700/60 hover:border-orange-400/60 dark:hover:border-orange-400/40 transition-all duration-300 hover:shadow-xl hover:shadow-orange-500/10">
-          <div className="absolute inset-0 bg-gradient-to-br from-orange-600/0 to-yellow-600/0 hover:from-orange-600/5 hover:to-yellow-600/5 transition duration-300"></div>
+        <div className="relative overflow-hidden rounded-lg p-6 bg-white/40 border border-white/60 hover:border-orange-400/60 transition-all duration-300">
+
           <div className="relative z-10">
-            <div className="text-3xl mb-2">🔀</div>
-            <div className="text-sm text-gray-600 dark:text-gray-400 font-medium">Forks Created</div>
-            <div className="mt-3 text-3xl font-black text-orange-600 dark:text-orange-400">{stats.forkedHypos}</div>
+
+            <div className="text-sm text-gray-600 font-medium">Forks Created</div>
+            <div className="mt-3 text-3xl font-semibold text-orange-600">{stats.forkedHypos}</div>
           </div>
         </div>
 
-        <div className="relative overflow-hidden rounded-2xl p-6 backdrop-blur-md bg-white/40 dark:bg-gray-900/40 border border-white/60 dark:border-gray-700/60 hover:border-pink-400/60 dark:hover:border-pink-400/40 transition-all duration-300 hover:shadow-xl hover:shadow-pink-500/10">
-          <div className="absolute inset-0 bg-gradient-to-br from-pink-600/0 to-rose-600/0 hover:from-pink-600/5 hover:to-rose-600/5 transition duration-300"></div>
+        <div className="relative overflow-hidden rounded-lg p-6 bg-white/40 border border-white/60 hover:border-pink-400/60 transition-all duration-300">
+
           <div className="relative z-10">
-            <div className="text-3xl mb-2">🌟</div>
-            <div className="text-sm text-gray-600 dark:text-gray-400 font-medium">Times Forked</div>
-            <div className="mt-3 text-3xl font-black text-pink-600 dark:text-pink-400">{stats.totalForkCount ?? 0}</div>
+
+            <div className="text-sm text-gray-600 font-medium">Times Forked</div>
+            <div className="mt-3 text-3xl font-semibold text-pink-600">{stats.totalForkCount ?? 0}</div>
           </div>
         </div>
       </div>
@@ -662,38 +665,38 @@ export default function ProfilePage() {
       {(stats.verifyForks > 0 || stats.buildForks > 0 || stats.disproveForks > 0) && (
         <>
           {/* eslint-disable-next-line @next/next/no-inline-styles */}
-          <div className="mb-8 animate-slide-up animation-delay-100">
-          <div className="relative overflow-hidden rounded-2xl p-6 backdrop-blur-md bg-white/40 dark:bg-gray-900/40 border border-white/60 dark:border-gray-700/60">
-            <div className="absolute inset-0 bg-gradient-to-r from-blue-600/0 to-purple-600/0"></div>
+          <div className="mb-8">
+          <div className="relative overflow-hidden rounded-lg p-6 bg-white/40 border border-white/60">
+
             <div className="relative z-10">
-              <h3 className="text-sm font-bold text-gray-700 dark:text-gray-300 mb-4 flex items-center gap-2">
-                <span>🔍 Fork Breakdown</span>
+              <h3 className="text-sm font-bold text-gray-700 mb-4 flex items-center gap-2">
+                <span> Fork Breakdown</span>
               </h3>
               <div className="grid gap-4 sm:grid-cols-3">
                 {stats.verifyForks > 0 && (
-                  <div className="flex items-center gap-3 px-4 py-3 rounded-xl bg-blue-500/20 border border-blue-400/30 dark:border-blue-400/30">
-                    <span className="text-2xl">🔍</span>
+                  <div className="flex items-center gap-3 px-4 py-3 rounded-lg bg-blue-500/20 border border-blue-400/30">
+
                     <div>
-                      <div className="text-xs font-semibold text-blue-700 dark:text-blue-300">Verify</div>
-                      <div className="text-lg font-black text-blue-600 dark:text-blue-400">{stats.verifyForks}</div>
+                      <div className="text-xs font-semibold text-blue-700">Verify</div>
+                      <div className="text-lg font-semibold text-blue-600">{stats.verifyForks}</div>
                     </div>
                   </div>
                 )}
                 {stats.buildForks > 0 && (
-                  <div className="flex items-center gap-3 px-4 py-3 rounded-xl bg-green-500/20 border border-green-400/30 dark:border-green-400/30">
-                    <span className="text-2xl">🔨</span>
+                  <div className="flex items-center gap-3 px-4 py-3 rounded-lg bg-green-500/20 border border-green-400/30">
+
                     <div>
-                      <div className="text-xs font-semibold text-green-700 dark:text-green-300">Build</div>
-                      <div className="text-lg font-black text-green-600 dark:text-green-400">{stats.buildForks}</div>
+                      <div className="text-xs font-semibold text-green-700">Build</div>
+                      <div className="text-lg font-semibold text-green-600">{stats.buildForks}</div>
                     </div>
                   </div>
                 )}
                 {stats.disproveForks > 0 && (
-                  <div className="flex items-center gap-3 px-4 py-3 rounded-xl bg-red-500/20 border border-red-400/30 dark:border-red-400/30">
-                    <span className="text-2xl">❌</span>
+                  <div className="flex items-center gap-3 px-4 py-3 rounded-lg bg-red-500/20 border border-red-400/30">
+
                     <div>
-                      <div className="text-xs font-semibold text-red-700 dark:text-red-300">Disprove</div>
-                      <div className="text-lg font-black text-red-600 dark:text-red-400">{stats.disproveForks}</div>
+                      <div className="text-xs font-semibold text-red-700">Disprove</div>
+                      <div className="text-lg font-semibold text-red-600">{stats.disproveForks}</div>
                     </div>
                   </div>
                 )}
@@ -708,49 +711,47 @@ export default function ProfilePage() {
       {collaborationRequests.length > 0 && (
         <>
           {/* eslint-disable-next-line @next/next/no-inline-styles */}
-          <div className="mb-8 animate-slide-up animation-delay-150">
-          <div className="relative overflow-hidden rounded-2xl p-6 backdrop-blur-md bg-gradient-to-r from-purple-600/20 to-pink-600/20 border border-purple-400/30 dark:border-purple-400/30">
+          <div className="mb-8">
+          <div className="relative overflow-hidden rounded-lg p-6 border border-purple-400/30">
             <div className="relative z-10">
-              <h3 className="text-sm font-bold text-purple-900 dark:text-purple-300 mb-4 flex items-center gap-2">
-                <span className="animate-pulse-glow">🤝 Collaboration Requests</span>
-                <span className="inline-flex items-center justify-center w-6 h-6 rounded-full bg-gradient-to-r from-purple-600 to-pink-600 text-white text-xs font-bold animate-pulse">
+              <h3 className="text-sm font-bold text-purple-900 mb-4 flex items-center gap-2">
+                <span className=""> Collaboration Requests</span>
+                <span className="inline-flex items-center justify-center w-6 h-6 rounded-full text-white text-xs font-bold">
                   {collaborationRequests.length}
                 </span>
               </h3>
               <div className="space-y-3">
                 {collaborationRequests.map((request, idx) => (
-                  <>
-                    <div 
-                      key={request.id} 
-                      className="bg-white/20 dark:bg-gray-800/50 rounded-xl p-4 border border-purple-300/30 dark:border-purple-400/20 animate-scale-in"
+                    <div
+                      key={request.id}
+                      className="bg-white/20 rounded-lg p-4 border border-purple-300/30"
                   >
                     <div className="flex items-start justify-between gap-3">
                       <div className="flex-1">
-                        <div className="font-semibold text-purple-900 dark:text-purple-300">{request.requester}</div>
-                        <p className="text-sm text-gray-700 dark:text-gray-300 mt-1">{request.topic}</p>
-                        <div className="text-xs text-gray-600 dark:text-gray-500 mt-2">
+                        <div className="font-semibold text-purple-900">{request.requester}</div>
+                        <p className="text-sm text-gray-700 mt-1">{request.topic}</p>
+                        <div className="text-xs text-gray-600 mt-2">
                           {new Date(request.createdAt).toLocaleString()}
                         </div>
                       </div>
                       <div className="flex gap-2">
                         <button
                           onClick={() => handleCollaborationResponse(request.id, true)}
-                          className="px-3 py-1.5 bg-gradient-to-r from-green-600 to-emerald-600 text-white rounded-lg text-sm font-semibold hover:shadow-lg hover:shadow-green-500/30 transition-all duration-300"
+                          className="px-3 py-1.5 text-white rounded-lg text-sm font-semibold transition-all duration-300"
                           title="Accept collaboration request"
                         >
                           ✓ Accept
                         </button>
                         <button
                           onClick={() => handleCollaborationResponse(request.id, false)}
-                          className="px-3 py-1.5 bg-gradient-to-r from-red-600 to-rose-600 text-white rounded-lg text-sm font-semibold hover:shadow-lg hover:shadow-red-500/30 transition-all duration-300"
+                          className="px-3 py-1.5 text-white rounded-lg text-sm font-semibold transition-all duration-300"
                           title="Deny collaboration request"
                         >
-                          ✕ Deny
+                          × Deny
                         </button>
                       </div>
                     </div>
                   </div>
-                  </>
                 ))}
               </div>
             </div>
@@ -761,37 +762,36 @@ export default function ProfilePage() {
 
       {/* Hypotheses List */}
       {items.length === 0 ? (
-        <div className="text-center py-16 animate-slide-up">
-          <div className="text-6xl mb-4">📝</div>
-          <h3 className="text-2xl font-bold text-gray-900 dark:text-white mb-2">No hypotheses yet</h3>
-          <p className="text-gray-600 dark:text-gray-400 mb-6">
-            Create your first hypothesis and start your scientific journey!
+        <div className="text-center py-16">
+
+          <h3 className="text-2xl font-bold text-gray-900 mb-2">No hypotheses yet</h3>
+          <p className="text-gray-600 mb-6">
+            Your saved hypotheses and research activity will appear here.
           </p>
           <Link
             href="/new"
-            className="inline-block px-6 py-3 rounded-xl bg-gradient-to-r from-blue-600 to-purple-600 text-white font-semibold hover:shadow-lg hover:shadow-blue-500/50 transition-all duration-300 hover:scale-105"
+            className="inline-block px-6 py-3 rounded-lg text-white font-semibold transition-all duration-300"
           >
-            Create Your First Hypothesis →
+            Create a hypothesis →
           </Link>
         </div>
       ) : (
         <div className="space-y-4">
           {sorted.map((h, idx) => (
-            <>
               <article
                 key={h.id}
-                className="relative overflow-hidden rounded-2xl p-6 backdrop-blur-md bg-white/40 dark:bg-gray-900/40 border border-white/60 dark:border-gray-700/60 hover:border-blue-400/60 dark:hover:border-blue-400/40 transition-all duration-300 hover:shadow-xl hover:shadow-blue-500/10 dark:hover:shadow-blue-500/20 hover:scale-102 animate-slide-up cursor-pointer group"
+                className="relative overflow-hidden rounded-lg p-6 bg-white/40 border border-white/60 hover:border-blue-400/60 transition-all duration-300 dark: cursor-pointer group"
               >
               {/* Gradient overlay on hover */}
-              <div className="absolute inset-0 bg-gradient-to-r from-blue-600/0 to-purple-600/0 group-hover:from-blue-600/5 group-hover:to-purple-600/5 transition duration-300"></div>
+
 
               <div className="relative z-10">
                 {/* Header Row */}
                 <div className="flex items-start justify-between gap-4 mb-4">
                   <div className="flex-1">
                     <div className="flex items-center gap-3 mb-2">
-                      <span className="text-2xl">{h.parentId ? "🔀" : "💡"}</span>
-                      <h2 className="text-2xl font-bold text-gray-900 dark:text-white group-hover:text-blue-600 dark:group-hover:text-blue-400 transition line-clamp-2">
+                      <span className="text-sm">{h.parentId ? "Fork" : "Original"}</span>
+                      <h2 className="text-2xl font-bold text-gray-900 group-hover:text-blue-600 transition line-clamp-2">
                         {h.title}
                       </h2>
                     </div>
@@ -799,93 +799,116 @@ export default function ProfilePage() {
                     {/* Badges Row */}
                     <div className="flex flex-wrap gap-2 mt-2">
                       {h.parentId && (
-                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-gradient-to-r from-orange-500/30 to-amber-500/30 text-orange-700 dark:text-orange-300 border border-orange-300/30 dark:border-orange-400/30">
-                          {h.forkReason === "verify" ? "🔍 Verify" : h.forkReason === "build" ? "🔨 Build" : "❌ Disprove"}
+                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold text-orange-700 border border-orange-300/30">
+                          {h.forkReason === "verify" ? " Verify" : h.forkReason === "build" ? " Build" : " Disprove"}
                         </span>
                       )}
                       {h.forkCount > 0 && (
-                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-gradient-to-r from-blue-500/30 to-cyan-500/30 text-blue-700 dark:text-blue-300 border border-blue-300/30 dark:border-blue-400/30">
-                          🔀 {h.forkCount} fork{h.forkCount !== 1 ? "s" : ""}
+                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold text-blue-700 border border-blue-300/30">
+                           {h.forkCount} fork{h.forkCount !== 1 ? "s" : ""}
                         </span>
                       )}
                       {h.isShared && (
-                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-gradient-to-r from-purple-500/30 to-pink-500/30 text-purple-700 dark:text-purple-300 border border-purple-300/30 dark:border-purple-400/30">
-                          🤝 Shared
+                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold text-purple-700 border border-purple-300/30">
+                           Shared
                         </span>
                       )}
                       {h.collaborators && h.collaborators.length > 0 && (
-                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-gradient-to-r from-pink-500/30 to-rose-500/30 text-pink-700 dark:text-pink-300 border border-pink-300/30 dark:border-pink-400/30">
-                          👥 {h.collaborators.length}
+                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold text-pink-700 border border-pink-300/30">
+                           {h.collaborators.length}
                         </span>
                       )}
                     </div>
                   </div>
 
                   {/* Timestamp */}
-                  <div className="text-xs text-gray-600 dark:text-gray-400 font-medium whitespace-nowrap">
+                  <div className="text-xs text-gray-600 font-medium whitespace-nowrap">
                     {new Date(h.createdAt).toLocaleDateString()}
                   </div>
                 </div>
 
                 {/* Claim Preview */}
-                <p className="text-sm text-gray-700 dark:text-gray-300 line-clamp-2 mb-4 ml-8">
+                <p className="text-sm text-gray-700 line-clamp-2 mb-4 ml-8">
                   {h.claim}
                 </p>
 
                 {/* Stats Row */}
                 <div className="grid grid-cols-3 gap-3 mb-4 ml-8">
                   <div className="flex items-center gap-2">
-                    <span className="text-lg">👍</span>
+
                     <div className="text-xs">
-                      <div className="font-bold text-gray-900 dark:text-white">{h.upvotes ?? 0}</div>
-                      <div className="text-gray-600 dark:text-gray-400">Upvotes</div>
+                      <div className="font-bold text-gray-900">{h.upvotes ?? 0}</div>
+                      <div className="text-gray-600">Upvotes</div>
                     </div>
                   </div>
                   <div className="flex items-center gap-2">
-                    <span className="text-lg">💬</span>
+
                     <div className="text-xs">
-                      <div className="font-bold text-gray-900 dark:text-white">{h.comments?.length ?? 0}</div>
-                      <div className="text-gray-600 dark:text-gray-400">Comments</div>
+                      <div className="font-bold text-gray-900">{h.comments?.length ?? 0}</div>
+                      <div className="text-gray-600">Comments</div>
                     </div>
                   </div>
                   <div className="flex items-center gap-2">
-                    <span className="text-lg">📅</span>
+
                     <div className="text-xs">
-                      <div className="font-bold text-gray-900 dark:text-white">
+                      <div className="font-bold text-gray-900">
                         {h.article ? "Published" : "Draft"}
                       </div>
-                      <div className="text-gray-600 dark:text-gray-400">Status</div>
+                      <div className="text-gray-600">Status</div>
                     </div>
                   </div>
                 </div>
 
+                <div className="record-tools">
+                  <Link href={"/explore?id="+encodeURIComponent(h.id)}>Open study →</Link>
+                  <button onClick={()=>setSelectedHypoForNotebook(h.id)}>New notebook</button>
+                  {h.isPrivate&&<span>Private</span>}
+                </div>
+                {getNotebooksForHypothesis(h.id).map(book=><div key={book.id} className="record-detail">
+                  <strong>{book.title}</strong>
+                  {editingNotebookId===book.id ? <>
+                    {notes.map((text,i)=><textarea key={i} aria-label={"Notebook cell "+(i+1)} value={text} rows={6} onChange={e=>setNotes(notes.map((t,k)=>i===k?e.target.value:t))}/>)}
+                    <button onClick={()=>{
+                      const updated=notebooks.map(b=>b.id===book.id?{...b,updatedAt:new Date().toISOString(),cells:b.cells.map((c,i)=>({...c,content:notes[i]}))}:b);
+                      saveNotebooks(updated);setNotebooks(updated);setEditingNotebookId(null);
+                    }}>Save notes</button>
+                    <button onClick={()=>setEditingNotebookId(null)}>Cancel</button>
+                  </>:<>
+                    <button onClick={()=>{setNotes(book.cells.map(c=>c.content));setEditingNotebookId(book.id)}}>Open notebook</button>
+                    <button onClick={()=>handleDeleteNotebook(book.id)}>Delete notebook</button>
+                  </>}
+                </div>)}
+                {commentingId===h.id && <form className="record-detail" onSubmit={e=>{e.preventDefault();handleAddComment(h.id)}}>
+                  <input placeholder="Comment author" value={commentAuthor} onChange={e=>setCommentAuthor(e.target.value)} required/>
+                  <textarea placeholder="Your comment" value={commentMessage} onChange={e=>setCommentMessage(e.target.value)} required/>
+                  <button>Post comment</button><button type="button" onClick={()=>setCommentingId(null)}>Cancel</button>
+                </form>}
                 {/* Actions Row */}
-                <div className="flex gap-2 pt-4 border-t border-white/20 dark:border-gray-700/20">
+                <div className="flex gap-2 pt-4 border-t border-white/20">
                   <button
                     onClick={() => handleForkClick(h.id, h.title)}
-                    className="flex-1 px-3 py-2 rounded-lg bg-gradient-to-r from-orange-500/20 to-amber-500/20 text-orange-700 dark:text-orange-300 font-semibold text-sm hover:from-orange-500/30 hover:to-amber-500/30 transition border border-orange-300/30 dark:border-orange-400/30"
+                    className="flex-1 px-3 py-2 rounded-lg text-orange-700 font-semibold text-sm transition border border-orange-300/30"
                     title="Fork this hypothesis"
                   >
-                    🔀 Fork
+                     Fork
                   </button>
                   <button
-                    onClick={() => setCommentingId(h.id)}
-                    className="flex-1 px-3 py-2 rounded-lg bg-gradient-to-r from-blue-500/20 to-cyan-500/20 text-blue-700 dark:text-blue-300 font-semibold text-sm hover:from-blue-500/30 hover:to-cyan-500/30 transition border border-blue-300/30 dark:border-blue-400/30"
+                    onClick={() => {setCommentAuthor("");setCommentMessage("");setCommentingId(h.id)}}
+                    className="flex-1 px-3 py-2 rounded-lg text-blue-700 font-semibold text-sm transition border border-blue-300/30"
                     title="Add a comment"
                   >
-                    💬 Comment
+                     Comment
                   </button>
                   <button
                     onClick={() => handleDeleteHypothesis(h.id)}
-                    className="flex-1 px-3 py-2 rounded-lg bg-gradient-to-r from-red-500/20 to-rose-500/20 text-red-700 dark:text-red-300 font-semibold text-sm hover:from-red-500/30 hover:to-rose-500/30 transition border border-red-300/30 dark:border-red-400/30"
+                    className="flex-1 px-3 py-2 rounded-lg text-red-700 font-semibold text-sm transition border border-red-300/30"
                     title="Delete this hypothesis"
                   >
-                    🗑️ Delete
+                     Delete
                   </button>
                 </div>
               </div>
             </article>
-            </>
           ))}
         </div>
       )}
@@ -925,7 +948,7 @@ export default function ProfilePage() {
                       onChange={(e) => setForkReason(e.target.value as "verify" | "build" | "disprove")}
                       className="w-4 h-4"
                     />
-                    <span className="text-sm text-gray-800">🔍 Verify - Test for repeatable results</span>
+                    <span className="text-sm text-gray-800"> Verify - Test for repeatable results</span>
                   </label>
                   <label className="flex items-center gap-2 cursor-pointer">
                     <input
@@ -936,7 +959,7 @@ export default function ProfilePage() {
                       onChange={(e) => setForkReason(e.target.value as "verify" | "build" | "disprove")}
                       className="w-4 h-4"
                     />
-                    <span className="text-sm text-gray-800">🔨 Build - Extend or improve the idea</span>
+                    <span className="text-sm text-gray-800"> Build - Extend or improve the idea</span>
                   </label>
                   <label className="flex items-center gap-2 cursor-pointer">
                     <input
@@ -947,7 +970,7 @@ export default function ProfilePage() {
                       onChange={(e) => setForkReason(e.target.value as "verify" | "build" | "disprove")}
                       className="w-4 h-4"
                     />
-                    <span className="text-sm text-gray-800">❌ Disprove - Challenge or refute</span>
+                    <span className="text-sm text-gray-800"> Disprove - Challenge or refute</span>
                   </label>
                 </div>
               </div>
@@ -974,9 +997,9 @@ export default function ProfilePage() {
       {/* Create Notebook Modal */}
       {selectedHypoForNotebook && (
         <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 z-50">
-          <div className="bg-white dark:bg-gray-800 rounded-lg border border-neutral-200 dark:border-gray-700 p-6 max-w-md w-full shadow-lg">
-            <h3 className="text-lg font-semibold text-neutral-900 dark:text-white mb-4">📓 Create Research Notebook</h3>
-            
+          <div className="bg-white rounded-lg border border-neutral-200 p-6 max-w-md w-full">
+            <h3 className="text-lg font-semibold text-neutral-900 mb-4"> Create Research Notebook</h3>
+
             <div className="space-y-4">
               <div>
                 <label className="block text-sm text-neutral-700 font-medium mb-1">
