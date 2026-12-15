@@ -1,4 +1,5 @@
 "use client";
+import { usePro, PlanNotice } from "../account/access";
 import { Models, Network, Draft } from "./tools";
 import { useEffect, useState, useMemo } from "react";
 import Link from "next/link";
@@ -602,6 +603,7 @@ function Workspace({
   T: (tab: string) => void;
   selectStudy: (id: string) => void;
 }) {
+  const access = usePro();
   const [level, L] = useState(95),
     [choice, D] = useState(""),
     [message, M] = useState(""),
@@ -709,14 +711,33 @@ function Workspace({
         ))}
       </div>
       <div role="status">{message}</div>
-      {tab === "Models" ? (
+      {s !== example &&
+      access !== "pro" &&
+      ["Models", "Manuscript"].includes(tab) ? (
+        <section>
+          <h2>{tab}</h2>
+          <PlanNotice access={access} />
+          <button onClick={() => selectStudy(example.id)}>
+            Try the simulated example
+          </button>
+        </section>
+      ) : tab === "Models" ? (
         data ? (
           <Models key={data.id} data={data} level={level} download={download} />
         ) : (
           <p>Import measurements under Data &amp; statistics first.</p>
         )
       ) : tab === "Map" ? (
-        <Network selectStudy={selectStudy} s={s} items={items} save={save} />
+        <>
+          {access !== "pro" && <PlanNotice access={access} />}
+          <Network
+            editable={access === "pro"}
+            selectStudy={selectStudy}
+            s={s}
+            items={items}
+            save={save}
+          />
+        </>
       ) : tab === "Manuscript" ? (
         <Draft s={s} data={data} level={level} download={download} />
       ) : tab === "Replications" ? (

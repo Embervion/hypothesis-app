@@ -38,8 +38,7 @@ article,footer{border-top:1px solid #cbd9e8;padding:24px 0}footer{font-size:14px
 <footer><p>Guest studies stay in this browser. Sign in for cloud storage and shared studies, or export a backup in Profile.</p><a href="https://fevdanlabs.com/">Fevden Labs ↗</a></footer>
 </body></html>`;
 
-export default {
- async fetch(request, env) {
+async function serve(request, env) {
   const url = new URL(request.url);
   if (url.origin === app && url.pathname.startsWith("/api/billing/")) return billing(request,env);
   if (!['GET','HEAD'].includes(request.method)) return new Response(null,{status:405,headers:{Allow:'GET, HEAD'}});
@@ -48,5 +47,20 @@ export default {
    if (!['/surface.svg','/surface-dark.svg','/favicon.ico'].includes(url.pathname)) return Response.redirect(app+url.pathname+url.search,302);
   }
   return env.ASSETS.fetch(request);
+ }
+
+export default {
+ async fetch(request,env) {
+   const raw=await serve(request,env);
+   const response=new Response(raw.body,raw);
+   const headers=response.headers;
+   headers.set("X-Content-Type-Options","nosniff");
+   headers.set("Referrer-Policy","no-referrer");
+   headers.set("Permissions-Policy","camera=(), microphone=(), geolocation=()");
+   headers.set("Content-Security-Policy","base-uri 'self'; frame-ancestors 'none'; object-src 'none'; form-action 'self'");
+   const path=new URL(request.url).pathname;
+   if(/^\/(account|api)(\/|$)/.test(path)) headers.set("Cache-Control","private, no-store");
+   if(response.ok && path.startsWith("/_next/static/")) headers.set("Cache-Control","public, max-age=31536000, immutable");
+   return response;
  }
 };

@@ -1,33 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
-import { db } from "./client";
-type State = {
-  sandbox: true;
-  pro: boolean;
-  customer: boolean;
-  status: string;
-  canceling: boolean;
-};
-async function request(action: string, body = {}) {
-  const { data } = await db.auth.getSession();
-  if (!data.session) throw Error("Sign in again to access billing.");
-  const res = await fetch("/api/billing/" + action, {
-    method: "POST",
-    cache: "no-store",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: "Bearer " + data.session.access_token,
-    },
-    body: JSON.stringify(body),
-  });
-  const result = await res.json().catch(() => null);
-  if (!res.ok || !result)
-    throw Error(
-      result?.error ||
-        "Checkout is offline in this preview. All workspace tools remain available.",
-    );
-  return result;
-}
+import { request, type State } from "./plan";
 export function Billing() {
   const [state, set] = useState<State>(),
     [message, say] = useState(""),
@@ -76,8 +49,8 @@ export function Billing() {
     <section>
       <h2>Billing sandbox</h2>
       <p>
-        Test subscriptions only. No real charges. All research tools remain
-        available while we evaluate pricing.
+        Test subscriptions only. No real charges. Free tools remain available
+        without a subscription.
       </p>
       <details>
         <summary>Proposed plans and features</summary>
@@ -88,8 +61,8 @@ export function Billing() {
         </p>
         <p>
           <strong>Pro preview</strong> · Experiment designer, regression,
-          one-way ANOVA, hypothesis maps and manuscript drafts. Available to
-          everyone during testing.
+          one-way ANOVA, hypothesis maps and manuscript drafts. Requires a
+          verified test subscription for your own studies.
         </p>
         <p>
           <strong>Organization roadmap</strong> · Shared seats, administration,

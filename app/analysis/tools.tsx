@@ -137,12 +137,14 @@ export function Draft({
 
 type Connection = NonNullable<Trial["connections"]>[number];
 export function Network({
+  editable,
   s,
   items,
   selectStudy,
   save,
 }: {
   s: Trial;
+  editable: boolean;
   items: Trial[];
   selectStudy: (id: string) => void;
   save: (edit: (t: Trial) => Partial<Trial>, m: string) => boolean;
@@ -163,6 +165,7 @@ export function Network({
     })
     .filter((l) => l.kinds.length);
   function update(id: string, add: boolean) {
+    if (!editable) return;
     save(
       (current) => ({
         connections: [
@@ -180,7 +183,9 @@ export function Network({
         Explore direct connections. Arrows point from the study making the claim
         to the linked study. These are researcher annotations.
       </p>
-      {s === example || !others.length ? (
+      {!editable ? (
+        <p>Read-only map · saved connections remain visible.</p>
+      ) : s === example || !others.length ? (
         <p>
           Select a saved study and create a second study or fork to connect
           them.
@@ -228,7 +233,7 @@ export function Network({
                 <button className="mapLink" onClick={() => selectStudy(t.id)}>
                   {t.title}
                 </button>
-                {outgoing && (
+                {editable && outgoing && (
                   <button onClick={() => update(t.id, false)}>
                     Remove outgoing link
                   </button>

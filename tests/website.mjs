@@ -21,3 +21,11 @@ for (const href of [base,app]) {
  assert.equal((await get(href)).status,200);
 }
 console.log('PASS company catalog fragment links');
+const account=await get(app+'/account/?reset=1');
+assert.equal(account.headers.get('Referrer-Policy'),'no-referrer');
+assert.equal(account.headers.get('Cache-Control'),'private, no-store');
+assert.equal(account.headers.get('X-Content-Type-Options'),'nosniff');
+assert.match(account.headers.get('Content-Security-Policy'),/frame-ancestors 'none'/);
+assert.equal((await get(app+'/api/billing/status','POST')).status,503);
+assert.equal((await get(base+'/api/billing/status','POST')).status,405);
+console.log("PASS private account callbacks, security headers, domain isolation and unconfigured billing");

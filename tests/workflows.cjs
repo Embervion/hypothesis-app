@@ -26,6 +26,7 @@ const utils=modules['../workspace']=compile('app/workspace.ts');
 modules['../integrity']=compile('app/integrity.ts');
 modules['../BackupPanel']={BackupPanel:'backup'};
 modules['../NotebookEditor']={NotebookEditor:'editor'};
+modules['../account/access']={usePro:()=>'pro',PlanNotice:'notice'};
 modules['../Research']={Research:'record',CriteriaFields:'criteria'};
 modules['../examples']=compile('app/examples.ts');
 const pages=Object.fromEntries(['new','explore','profile','discover'].map(n=>[n,compile('app/'+n+'/page.tsx').default]));
@@ -109,7 +110,7 @@ async function run(){
  const {Network}=compile('app/analysis/tools.tsx');
  const [left,right]=read();
  let focus=left.id;
- current=()=>Network({s:read().find(t=>t.id===focus),items:read(),selectStudy:id=>{focus=id},save:edit=>{
+ current=()=>Network({editable:true,s:read().find(t=>t.id===focus),items:read(),selectStudy:id=>{focus=id},save:edit=>{
    utils.saveRecords(read().map(t=>t.id===focus?{...t,...edit(t)}:t));return true;
  }});
  slots=[];mount=true;draw();

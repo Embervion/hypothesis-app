@@ -52,3 +52,30 @@ async function test(){
  console.log("PASS guest isolation, intentional import, queued revisions, recovery export and account switching");
 }
 test().catch(e=>{console.error(e);process.exitCode=1});
+
+async function twoClients(){
+ let revision=0, records;
+ const connect=(updates)=>syncWorkspace(records,revision,async(next,expected)=>{
+   if(revision!==expected)throw Error('conflict');
+   records=structuredClone(next);
+   revision++;
+ },s=>updates.push(s));
+ const a=connect([]),status=[];
+ a.store.setItem("hypotheses_v1",JSON.stringify([make("first")]));
+ await tick();
+ const b=connect(status);
+ assert.equal(JSON.parse(b.store.getItem('hypotheses_v1'))[0].id,'first');
+ a.store.setItem("hypotheses_v1",JSON.stringify([make("newer")]));
+ await tick();
+ b.store.setItem("hypotheses_v1",JSON.stringify([make("stale")]));
+ await tick();
+ assert.equal(status.at(-1),'conflict');
+ assert.equal(records.hypotheses_v1[0].id,'newer');
+ assert.equal(exportBackup(b.store).records.hypotheses_v1[0].id,'stale');
+ const refreshed=connect([]);
+ refreshed.store.setItem("hypotheses_v1",JSON.stringify([make("second device")]));
+ await tick();
+ assert.equal(JSON.parse(connect([]).store.getItem("hypotheses_v1"))[0].id,'second device');
+ console.log('PASS independent sync clients, conflict retention, reopen and reverse sync');
+}
+twoClients().catch(e=>{console.error(e);process.exitCode=1});

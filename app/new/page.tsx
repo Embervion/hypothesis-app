@@ -1,6 +1,7 @@
 "use client";
 import {observeWorkspace,readStudies,recount,saveRecords,sameOutcome} from "../workspace";
 
+import {usePro, PlanNotice} from "../account/access";
 import {CriteriaFields} from "../Research";
 import {blankCriteria,baseline,register,validate} from "../integrity";
 import {examples} from "../examples";
@@ -79,6 +80,7 @@ const loadHypotheses=()=>readStudies<any>();
 const saveHypotheses=saveRecords;
 
 export default function NewPage() {
+  const access = usePro();
   const [criteria,setCriteria]=useState(blankCriteria);
   const [preregister,setPreregister]=useState(false);
   const [savedId,setSavedId]=useState("");
@@ -89,7 +91,7 @@ export default function NewPage() {
   const designText = designFields.filter(([label])=>design[label]?.trim())
     .map(([label])=>label+" — "+design[label].trim()).join("\n");
   function insertDesign(){
-    if(!designText)return;
+    if(!designText||access!=="pro")return;
     setMethod(previous=>[previous.trim(),designText].filter(Boolean).join("\n\n"));
     setDesign({});
   }
@@ -341,7 +343,7 @@ export default function NewPage() {
 
     if(currentUser.trim() && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(currentUser.trim()))return alert("Check the private study email.");
     if(rowInputs.some(value=>value.trim())||colInput.trim()||chartRowInput.trim()||sourceInput.trim()||paperInput.trim())return alert("Add or clear the unfinished table, chart, citation or paper entry before saving.");
-    if(designText)return alert("Add the experiment design to your method or clear it before saving.");
+    if(access==="pro"&&designText)return alert("Add the experiment design to your method or clear it before saving.");
     if(!title.trim()||!claim.trim()||!method.trim())return alert("Enter a title, claim and method.");
     if(isPublished&&!conclusion.trim())return alert("Enter the conclusion before publishing.");
     if(chartData.some(row=>!Number.isFinite(row[chartDataKey.trim()])))return alert("Check the numeric data key for your chart.");
@@ -597,6 +599,7 @@ export default function NewPage() {
         <CriteriaFields value={criteria} change={setCriteria} part="why"/>
         <details className="ir-limits">
           <summary>Experiment designer · optional</summary>
+          {access!=="pro"?<PlanNotice access={access}/>:<>
           <p className="scope-note">Fill in the parts relevant to your study. Add them to your method before saving or preregistering.</p>
           <div className="criteria">{designFields.map(([label,hint])=><label key={label}>{label}
             <textarea rows={2} placeholder={hint} value={design[label]||""} onChange={e=>setDesign({...design,[label]:e.target.value})}/>
@@ -605,6 +608,7 @@ export default function NewPage() {
             <button type="button" disabled={!designText} onClick={insertDesign}>Add to method</button>
             <button type="button" disabled={!designText} onClick={()=>setDesign({})}>Clear design</button>
           </div>
+          </>}
         </details>
         {/* Method / Conditions */}
         <div className="space-y-3">

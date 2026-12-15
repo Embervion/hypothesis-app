@@ -168,17 +168,23 @@ export async function billing(request, env, dependencies = setup) {
       return response({ error: "Sign in with a verified account." }, 401);
     let row = await db.find("user_id", user.id);
     const back = url.origin + "/account/?billing=";
-    if (action === "status")
+    if (action === "status") {
+      let pro = false;
+      if (row?.subscription_id && active(row.status) && Object.values(prices).includes(row.price_id)) {
+        const sub = await stripe.subscriptions.retrieve(row.subscription_id);
+        pro = sub.livemode === false && ref(sub.customer) === row.customer_id &&
+          sub.metadata?.app === "hypothesis" && active(sub.status) &&
+          sub.items.data.some(item => item.price.id === row.price_id);
+      }
       return response({
+        account: user.id,
         sandbox: true,
-        pro:
-          !!row &&
-          active(row.status) &&
-          Object.values(prices).includes(row.price_id),
+        pro,
         status: row?.status || "none",
         customer: !!row,
         canceling: !!row?.cancel_at_period_end,
       });
+    }
     if (action === "portal") {
       if (!row) return response({ error: "No billing customer yet." }, 404);
       const portal = await stripe.billingPortal.sessions.create({
