@@ -1,0 +1,18 @@
+# Hypothesis pricing experiment
+
+Keep the existing research tools, local storage, account sync and exports free. Test willingness to pay for additional hosted storage, longer version history and scheduled backups. Ask researchers which of these would justify upgrading before enforcing limits. Preserve read access and export after cancellation.
+
+Test Pro at USD 9 monthly or 90 annually per researcher, including applicable tax. Annual subscribers save 18 dollars compared with twelve monthly payments. Individual and Organization distinguish personal and business use. Each checkout covers one account. Consider pooled storage, team roles and consolidated billing for organizations once research groups request them. These benefits are proposals and no existing feature is gated.
+
+## Sandbox only
+
+Worker variables for the Embervion LLC sandbox
+
+    STRIPE_MONTH_PRICE=price_1UmoWP32mtWzBQVgMkNIj8Wp
+    STRIPE_YEAR_PRICE=price_1UmoWT32mtWzBQVgZS1QbQEv
+    STRIPE_ORG_MONTH_PRICE=price_1UmoWZ32mtWzBQVgdPup6sxU
+    STRIPE_ORG_YEAR_PRICE=price_1UmoWc32mtWzBQVgtyKxgJui
+
+Keep STRIPE_SECRET_KEY (test only), STRIPE_WEBHOOK_SECRET and SUPABASE_SECRET_KEY in the server secret store. Keep billing disabled on static previews. Before testing on the app host, configure the sandbox customer portal and register /api/billing/webhook for customer.subscription.created, customer.subscription.updated, customer.subscription.deleted, invoice.paid and invoice.payment_failed. Test checkout, renewal, failed payment and cancellation with a verified test account. Check Supabase Auth redirect allowlists for /account/ and /account/?reset=1 and verify email delivery through SMTP.
+
+The sandbox has a fictional address and no tax registrations. Before accepting payments confirm applicable permits, product classifications and tax settings. Live billing requires separate configuration and review. No website deployment is part of this phase.

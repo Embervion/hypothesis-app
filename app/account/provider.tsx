@@ -118,6 +118,14 @@ export function AccountProvider({ children }: { children: ReactNode }) {
       }
     }
     const { data } = db.auth.onAuthStateChange((event, s) => {
+      if (event === "USER_UPDATED" && s && s.user.id === id) {
+        set((prev) =>
+          prev && prev.user?.id === s.user.id
+            ? { ...prev, user: s.user }
+            : prev,
+        );
+        return;
+      }
       const recovery =
         event === "PASSWORD_RECOVERY" ||
         (event === "INITIAL_SESSION" &&

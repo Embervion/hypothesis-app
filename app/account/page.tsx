@@ -4,6 +4,8 @@ import { db, endpoint, publicKey } from "./client";
 import { useAccount } from "./provider";
 import { ResearchCloud } from "./research";
 import "./style.css";
+import { ForgottenEmail } from "./contact";
+import { matchingPassword } from "./email";
 
 export default function AccountPage() {
   const { user, locked, recovery, finish, pending } = useAccount();
@@ -33,7 +35,21 @@ export default function AccountPage() {
     }
   }
   const redirect = () => location.origin + "/account/";
-  const reset = mode === "Reset password";
+  const reset = mode === "Reset password",
+    resend = mode === "Resend verification",
+    forgot = mode === "Forgot email";
+  const [address, remember] = useState("");
+  const [cooldown, delay] = useState(0);
+  useEffect(() => {
+    if (!cooldown) return;
+    const t = setTimeout(() => delay((n) => n - 1), 1000);
+    return () => clearTimeout(t);
+  }, [cooldown]);
+  const sending = (reset || resend) && cooldown > 0;
+  function switchMode(next: string) {
+    change(next);
+    say("");
+  }
   return (
     <main className="account">
       <h1>{user ? "Research account" : "Sign in to Hypothesis"}</h1>
@@ -45,9 +61,10 @@ export default function AccountPage() {
           </p>
           <section className="login">
             <div className="grouping">
-              {["Sign in", "Create account", "Reset password"].map((label) => (
+              {["Sign in", "Create account"].map((label) => (
                 <button
                   key={label}
+                  disabled={busy}
                   aria-pressed={label === mode}
                   onClick={() => {
                     change(label);
@@ -58,77 +75,158 @@ export default function AccountPage() {
                 </button>
               ))}
             </div>
-            <form
-              key={mode}
-              onSubmit={(e) => {
-                e.preventDefault();
-                const f = new FormData(e.currentTarget),
-                  email = String(f.get("email")).trim(),
-                  password = String(f.get("password"));
-                void run(async () => {
-                  if (reset) {
-                    const { error } = await db.auth.resetPasswordForEmail(
-                      email,
-                      { redirectTo: redirect() + "?reset=1" },
-                    );
-                    if (error) throw error;
-                    say(
-                      "If registered, check your inbox. Open the link in this browser.",
-                    );
-                    return;
-                  }
-                  if (mode === "Create account") {
-                    const { error, data } = await db.auth.signUp({
+            {forgot ? (
+              <ForgottenEmail />
+            ) : (
+              <form
+                key={mode}
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const f = new FormData(e.currentTarget),
+                    email = String(f.get("email")).trim(),
+                    password = String(f.get("password"));
+                  void run(async () => {
+                    if (sending) return;
+                    if (resend) {
+                      const { error } = await db.auth.resend({
+                        type: "signup",
+                        email,
+                        options: { emailRedirectTo: redirect() },
+                      });
+                      if (error) throw error;
+                      delay(60);
+                      say(
+                        "If confirmation is pending, check your inbox and spam folder. Open the newest link in this browser.",
+                      );
+                      return;
+                    }
+                    if (reset) {
+                      const { error } = await db.auth.resetPasswordForEmail(
+                        email,
+                        { redirectTo: redirect() + "?reset=1" },
+                      );
+                      if (error) throw error;
+                      delay(60);
+                      say(
+                        "If registered, check your inbox. Open the link in this browser.",
+                      );
+                      return;
+                    }
+                    if (mode === "Create account") {
+                      matchingPassword(password, String(f.get("confirm")));
+                      const { error, data } = await db.auth.signUp({
+                        email,
+                        password,
+                        options: { emailRedirectTo: redirect() },
+                      });
+                      if (error) throw error;
+                      if (!data.session) {
+                        delay(60);
+                        change("Resend verification");
+                        say(
+                          "Check your email for a confirmation link. Open it in this browser, then sign in.",
+                        );
+                      }
+                      return;
+                    }
+                    const { error } = await db.auth.signInWithPassword({
                       email,
                       password,
-                      options: { emailRedirectTo: redirect() },
                     });
                     if (error) throw error;
-                    if (!data.session)
-                      say(
-                        "Check your email for a confirmation link. Open it in this browser, then sign in.",
-                      );
-                    return;
-                  }
-                  const { error } = await db.auth.signInWithPassword({
-                    email,
-                    password,
                   });
-                  if (error) throw error;
-                });
-              }}
-            >
-              <label>
-                Email
-                <input
-                  name="email"
-                  type="email"
-                  autoComplete="email"
-                  required
-                />
-              </label>
-              {!reset && (
+                }}
+              >
+                {reset && <h3>Reset password</h3>}
+                {resend && <h3>Verify your email</h3>}
+                {mode === "Create account" && (
+                  <p>
+                    We’ll send a verification link to your email. Open it in
+                    this browser before signing in.
+                  </p>
+                )}
                 <label>
-                  Password
+                  Email
                   <input
-                    name="password"
-                    type="password"
-                    autoComplete={
-                      mode === "Sign in" ? "current-password" : "new-password"
-                    }
+                    name="email"
+                    type="email"
+                    value={address}
+                    onChange={(e) => remember(e.target.value)}
+                    autoComplete="email"
                     required
-                    minLength={mode === "Create account" ? 12 : 1}
-                    placeholder={
-                      mode === "Create account" ? "At least 12 characters" : ""
-                    }
                   />
                 </label>
+                {!reset && !resend && (
+                  <label>
+                    Password
+                    <input
+                      name="password"
+                      type="password"
+                      autoComplete={
+                        mode === "Sign in" ? "current-password" : "new-password"
+                      }
+                      required
+                      minLength={mode === "Create account" ? 12 : 1}
+                      placeholder={
+                        mode === "Create account"
+                          ? "At least 12 characters"
+                          : ""
+                      }
+                    />
+                  </label>
+                )}
+                {mode === "Create account" && (
+                  <label>
+                    Confirm password
+                    <input
+                      name="confirm"
+                      type="password"
+                      autoComplete="new-password"
+                      required
+                      minLength={12}
+                    />
+                  </label>
+                )}
+                <button className="primary" disabled={busy || sending}>
+                  {sending
+                    ? "Try again in " + cooldown + "s"
+                    : reset
+                      ? "Send reset email"
+                      : resend
+                        ? "Resend verification email"
+                        : mode}
+                </button>
+              </form>
+            )}
+            <div className="grouping recoveryLinks">
+              {!forgot && (
+                <button
+                  disabled={busy}
+                  onClick={() => switchMode("Forgot email")}
+                >
+                  Forgot email?
+                </button>
               )}
-              <button className="primary" disabled={busy}>
-                {reset ? "Send reset email" : mode}
-              </button>
-            </form>
+              {!reset && (
+                <button
+                  disabled={busy}
+                  onClick={() => switchMode("Reset password")}
+                >
+                  Forgot password?
+                </button>
+              )}
+              {!resend && (
+                <button
+                  disabled={busy}
+                  onClick={() => switchMode("Resend verification")}
+                >
+                  Resend verification
+                </button>
+              )}
+            </div>
             {!reset &&
+              !resend &&
+              !forgot &&
               providers.map((provider) => (
                 <button
                   key={provider}
@@ -174,6 +272,9 @@ export default function AccountPage() {
               <form
                 onSubmit={(e) => {
                   e.preventDefault();
+                  const confirmation = new FormData(e.currentTarget).get(
+                    "confirm",
+                  );
                   const value = String(
                     new FormData(e.currentTarget).get("value"),
                   );
@@ -193,7 +294,7 @@ export default function AccountPage() {
                       }
                     } else {
                       const { error } = await db.auth.updateUser({
-                        password: value,
+                        password: matchingPassword(value, String(confirmation)),
                       });
                       if (error) throw error;
                     }
@@ -211,6 +312,18 @@ export default function AccountPage() {
                     required
                   />
                 </label>
+                {!locked && (
+                  <label>
+                    Confirm new password
+                    <input
+                      name="confirm"
+                      type="password"
+                      autoComplete="new-password"
+                      minLength={12}
+                      required
+                    />
+                  </label>
+                )}
                 <button disabled={busy}>Continue</button>
               </form>
             </section>

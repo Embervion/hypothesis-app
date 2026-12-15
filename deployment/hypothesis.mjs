@@ -1,3 +1,4 @@
+import {billing} from "./billing.mjs";
 // Cloudflare Worker. Bind the exported dist/ directory as ASSETS and run this
 // module first on both custom domains so the two homepages stay distinct.
 const app = 'https://app.hypothesis.fevdanlabs.com';
@@ -40,6 +41,7 @@ article,footer{border-top:1px solid #cbd9e8;padding:24px 0}footer{font-size:14px
 export default {
  async fetch(request, env) {
   const url = new URL(request.url);
+  if (url.origin === app && url.pathname.startsWith("/api/billing/")) return billing(request,env);
   if (!['GET','HEAD'].includes(request.method)) return new Response(null,{status:405,headers:{Allow:'GET, HEAD'}});
   if (url.hostname === landing) {
    if (url.pathname === '/' || url.pathname === '/index.html') return new Response(request.method==='HEAD'?null:html,{headers:{'Content-Type':'text/html; charset=utf-8','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer'}});

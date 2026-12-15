@@ -4,6 +4,8 @@ import { db } from "./client";
 import { useAccount } from "./provider";
 import { exportBackup, restore, snapshot } from "../backup";
 import { workspace } from "../workspace";
+import { Contact } from "./contact";
+import { Billing } from "./billing";
 import { Rooms } from "./rooms";
 
 export type Run = (action: () => Promise<void>) => void;
@@ -36,6 +38,7 @@ export function ResearchCloud({ uid }: { uid: string }) {
   useEffect(() => {
     if (new URLSearchParams(location.search).has("study"))
       choose("Shared studies");
+    if (new URLSearchParams(location.search).has("billing")) choose("Billing");
     db.from("research_profiles")
       .select("*")
       .eq("id", uid)
@@ -58,6 +61,7 @@ export function ResearchCloud({ uid }: { uid: string }) {
           "Private files",
           "Import",
           "Security",
+          "Billing",
         ].map((t) => (
           <button
             key={t}
@@ -74,6 +78,7 @@ export function ResearchCloud({ uid }: { uid: string }) {
       </div>
       <p role="status">{message}</p>
       <fieldset disabled={busy}>
+        {tab === "Billing" && <Billing />}
         {tab === "Profile" && ready && (
           <section>
             <h2>Researcher profile</h2>
@@ -204,7 +209,12 @@ export function ResearchCloud({ uid }: { uid: string }) {
             </button>
           </section>
         )}
-        {tab === "Security" && <Security run={run} />}
+        {tab === "Security" && (
+          <>
+            <Contact run={run} />
+            <Security run={run} />
+          </>
+        )}
         {tab === "Private files" && <Files run={run} uid={uid} />}
       </fieldset>
     </>
