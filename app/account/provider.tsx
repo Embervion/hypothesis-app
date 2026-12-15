@@ -163,7 +163,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
   if (!session)
     return (
       <div className="accountLoading" role="status">
-        Opening Hypothesis…
+        Opening Falsovane…
       </div>
     );
   const blocked = session.locked || session.recovery;

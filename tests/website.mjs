@@ -29,3 +29,6 @@ assert.match(account.headers.get('Content-Security-Policy'),/frame-ancestors 'no
 assert.equal((await get(app+'/api/billing/status','POST')).status,503);
 assert.equal((await get(base+'/api/billing/status','POST')).status,405);
 console.log("PASS private account callbacks, security headers, domain isolation and unconfigured billing");
+assert.match(html, /<h1>Falsovane<\/h1>/);
+assert.match(html, /<title>Falsovane • Fevden Labs<\/title>/);
+assert.ok(card.includes('Open Falsovane'));

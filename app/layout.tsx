@@ -3,7 +3,8 @@ import { ThemeProvider } from "./theme-provider";
 import {AccountProvider} from "./account/provider";
 import { Navigation } from "./navigation";
 export const metadata = {
-  title: "Hypothesis",
+  title: "Falsovane",
+  applicationName: "Falsovane",
   description:
     "Document and explore scientific hypotheses and replication results.",
 };

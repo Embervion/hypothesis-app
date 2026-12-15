@@ -679,7 +679,7 @@ function Workspace({
             M("");
             try {
               const pdf = await makePDF(s, data, level);
-              pdf.download("Hypothesis-" + s.id + ".pdf", () => B(false));
+              pdf.download("Falsovane-" + s.id + ".pdf", () => B(false));
             } catch {
               M("Report could not be generated.");
               B(false);

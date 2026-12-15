@@ -231,7 +231,7 @@ export function parseBackup(text: string) {
     );
   } catch {
     throw Error(
-      "Invalid or incompatible Hypothesis backup. No records changed.",
+      "Invalid or incompatible Falsovane backup. No records changed.",
     );
   }
 }

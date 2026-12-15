@@ -6,7 +6,7 @@ const landing = 'hypothesis.fevdanlabs.com';
 const html = `<!doctype html>
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Hypothesis • Fevden Labs</title>
+<title>Falsovane • Fevden Labs</title>
 <meta name="description" content="Record testable claims, document evidence and compare replications in a browser-based research workspace.">
 <link rel="canonical" href="https://${landing}/">
 <style>
@@ -26,9 +26,9 @@ article,footer{border-top:1px solid #cbd9e8;padding:24px 0}footer{font-size:14px
 @media(prefers-color-scheme:dark){body{background:#102034;color:#eef5ff}a,small{color:#99cfff}p{color:#bdcfe2}header,article,footer{border-color:#38526d}}
 </style></head><body>
 <header><a class="brand" href="https://fevdanlabs.com/">Fevden Labs</a><a href="${app}/">Open workspace ↗</a></header>
-<main><section class="hero"><div><small>Research software</small><h1>Hypothesis</h1>
+<main><section class="hero"><div><small>Research software</small><h1>Falsovane</h1>
 <p>Define what would disprove your claim. Record your methods, analyze the data and see which findings hold up across replications.</p>
-<div class="links"><a class="launch" href="${app}/">Open Hypothesis →</a><a href="${app}/analysis/?study=sample">Try a sample study</a></div></div>
+<div class="links"><a class="launch" href="${app}/">Open Falsovane →</a><a href="${app}/analysis/?study=sample">Try a sample study</a></div></div>
 <picture><source media="(prefers-color-scheme: dark)" srcset="/surface-dark.svg"><img src="/surface.svg" width="710" height="300" style="height:auto" alt="Geometric wireframe with three marked observations"></picture></section>
 <section class="features" aria-label="Research workflow">
 <article><small>01 / Design</small><h2>Set the criteria</h2><p>Write a prediction, define a falsifier and preregister your plan before adding results. Each revision keeps the earlier version.</p></article>

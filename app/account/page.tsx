@@ -63,7 +63,7 @@ export default function AccountPage() {
   }
   return (
     <main className="account">
-      <h1>{user ? "Research account" : "Sign in to Hypothesis"}</h1>
+      <h1>{user ? "Research account" : "Sign in to Falsovane"}</h1>
       {!user ? (
         <>
           <p>

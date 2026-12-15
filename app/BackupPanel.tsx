@@ -42,7 +42,7 @@ export function BackupPanel() {
         <button
           onClick={() => {
             try {
-              downloadBackup("Hypothesis-");
+              downloadBackup("Falsovane-");
               status("Backup prepared.");
             } catch {
               status("Unable to export. Check the stored research records.");
@@ -98,7 +98,7 @@ export function BackupPanel() {
               )
                 return;
               try {
-                downloadBackup("Hypothesis-before-restore-");
+                downloadBackup("Falsovane-before-restore-");
                 restore(workspace(), pending.file, pending.previous);
                 window.dispatchEvent(new Event("pageshow")); preview(undefined); status("Workspace restored.");
               } catch (err) {

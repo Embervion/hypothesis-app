@@ -111,12 +111,12 @@ export function ForgottenEmail() {
         <p>There’s no saved email hint on this device.</p>
       )}
       <p>
-        Search your inboxes for the Hypothesis confirmation email or check your
+        Search your inboxes for your account confirmation email or check your
         password manager. If you’re signed in on another device, open Account →
         Security to see or change the address.
       </p>
       <p>
-        For privacy, Hypothesis doesn’t reveal email addresses by researcher
+        For privacy, Falsovane doesn’t reveal email addresses by researcher
         name or ID.
       </p>
     </div>

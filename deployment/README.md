@@ -1,4 +1,4 @@
-# Hypothesis website
+# Falsovane website
 
 Run `npm run build` from the repo root. The static app is exported to `dist/`. Both versions of the homepage mesh are built from the same `public/surface.svg`.
 

@@ -1,4 +1,4 @@
-# Hypothesis pricing experiment
+# Falsovane pricing experiment
 
 Keep the existing research tools, local storage, account sync and exports free. Test willingness to pay for additional hosted storage, longer version history and scheduled backups. Ask researchers which of these would justify upgrading before enforcing limits. Preserve read access and export after cancellation.
 

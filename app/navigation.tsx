@@ -22,7 +22,7 @@ export function Navigation() {
       <div className="frame bar">
         <Link className="brand" href="/">
           <Atom size={35} strokeWidth={1.65} />
-          Hypothesis
+          Falsovane
         </Link>
         <nav>
           {(
