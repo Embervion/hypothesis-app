@@ -5,6 +5,15 @@ const dir='sites-preview-build';
 rmSync(dir,{recursive:true,force:true});
 mkdirSync(dir);
 for(const item of ['app','lib/utils.ts','components','public','tsconfig.json','postcss.config.mjs','tailwind.config.ts','models.ts','package.json']) cpSync(item,dir+'/'+item,{recursive:true});
+// Keep both theme palettes on the same geometry.
+const surface = readFileSync('public/surface.svg','utf8');
+writeFileSync(dir+'/public/surface-dark.svg', surface
+  .replaceAll('#dfedff','#1d354d')
+  .replaceAll('#bad1ed','#48647c')
+  .replaceAll('#387ccc','#82c6ff')
+  .replaceAll('#2265ba','#a4ddff')
+  .replaceAll('#3869a8','#81b0d9')
+  .replaceAll('#144c9d','#48a8ff'));
 process.chdir(dir);
 const edit=(file,fn)=>writeFileSync(file,fn(readFileSync(file,'utf8')));
 rmSync('app/hypos',{recursive:true});

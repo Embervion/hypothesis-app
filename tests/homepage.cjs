@@ -1,0 +1,14 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const css = fs.readFileSync('app/globals.css', 'utf8');
+const svg = fs.readFileSync('public/surface.svg', 'utf8');
+assert.match(css, /\.hero:after\s*\{background:url\('\/surface\.svg'\)/);
+assert.match(css, /\.dark \.home \.hero::after\s*\{[^}]*surface-dark\.svg[^}]*opacity: 1/);
+assert.ok((svg.match(/<path /g)||[]).length > 1000);
+assert.match(fs.readFileSync('app/page.tsx','utf8'), /className="hero"/);
+console.log('PASS Hypothesis homepage mesh asset and dark theme visibility rules');
+const dark = fs.readFileSync('dist/surface-dark.svg', 'utf8');
+const geometry = s => s.replace(/#[0-9a-f]{6}/gi, '');
+assert.equal(geometry(svg)===geometry(dark),true);
+assert.ok(dark.includes('#82c6ff') && dark.includes('#1d354d'));
+console.log('PASS both palettes keep the entire geometric net');

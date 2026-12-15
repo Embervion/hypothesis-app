@@ -241,3 +241,18 @@ html.dark{--ink:#e2ebf5;--muted:#aec0d3;--blue:#8fc4ff;--line:#344b63;--border:2
 .dark .recharts-text{fill:#c6daee}
 .dark .recharts-line-curve{stroke:#86bbff}
 .dark .recharts-bar-rectangle path,.dark .recharts-scatter-symbol path{fill:#79b4f4}
+
+/* Preserve the workspace wireframe on navy, including the narrow phone crop. */
+.dark .home .hero::before {
+  background-image: linear-gradient(#87bfff15 1px, transparent 1px),
+    linear-gradient(90deg, #87bfff15 1px, transparent 1px);
+}
+.dark .home .hero::after {
+  background-image: url('/surface-dark.svg');
+  opacity: 1;
+}
+@media (max-width: 760px) {
+  .dark .home .hero::after {
+    mask-image: linear-gradient(90deg, transparent 52%, black 73%);
+  }
+}
