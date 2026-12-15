@@ -1,6 +1,7 @@
 "use client";
 import {observeWorkspace,readStudies,recount,saveRecords,sameOutcome} from "../workspace";
 
+import {copyPlan,type Integrity} from "../integrity";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import {
@@ -54,6 +55,8 @@ type PredictorProfile = {
 };
 
 type Hypothesis = {
+  integrity?:Integrity;
+  resultVersion?:number;
   id: string;
   title: string;
   claim: string;
@@ -361,6 +364,7 @@ export default function ProfilePage() {
       method: parentHypo.method,
       createdAt: new Date().toISOString(),
       parentId: forkingId,
+      integrity:copyPlan(parentHypo,forkTitle,"Fork of "+parentHypo.title+" v"+(parentHypo.integrity?.versions.length||1)),
       isPrivate:parentHypo.isPrivate, owner:parentHypo.owner, methodLocked:true,
       methodVersions:[{id:"1",version:1,content:parentHypo.method,lockedAt:new Date().toISOString(),lockedBy:parentHypo.owner||"Local researcher"}],
       forkCount: 0,
@@ -494,6 +498,7 @@ export default function ProfilePage() {
         // Create shared hypothesis with both users as collaborators
         const sharedHypothesisId = Date.now().toString();
         const sharedHypothesis: Hypothesis = {
+          integrity:copyPlan(hypothesis,hypothesis.title+" (collaboration)","Local collaboration copy"),
           title:hypothesis.title+" (collaboration)", claim:hypothesis.claim,method:hypothesis.method,
           owner:hypothesis.owner,isPrivate:hypothesis.isPrivate,methodLocked:hypothesis.methodLocked,
           methodVersions:hypothesis.methodVersions,createdAt:new Date().toISOString(),forkCount:0,

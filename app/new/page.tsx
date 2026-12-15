@@ -1,6 +1,8 @@
 "use client";
 import {observeWorkspace,readStudies,recount,saveRecords,sameOutcome} from "../workspace";
 
+import {CriteriaFields} from "../Research";
+import {blankCriteria,baseline,register,validate} from "../integrity";
 import {examples} from "../examples";
 import React, { useState, FormEvent } from "react";
 
@@ -68,6 +70,9 @@ const loadHypotheses=()=>readStudies<any>();
 const saveHypotheses=saveRecords;
 
 export default function NewPage() {
+  const [criteria,setCriteria]=useState(blankCriteria);
+  const [preregister,setPreregister]=useState(false);
+  const [savedId,setSavedId]=useState("");
   const [title, setTitle] = useState("");
   const [claim, setClaim] = useState("");
   const [method, setMethod] = useState("");
@@ -121,7 +126,7 @@ export default function NewPage() {
     const template = EXPERIMENT_TEMPLATES.find((t) => t.id === templateId);
     if (!template) return;
 
-    setSelectedTemplate(templateId);
+    setSelectedTemplate(templateId);setPreregister(false);
     setTitle("");
     setClaim(template.claimTemplate);
     setMethod(template.methodTemplate);
@@ -323,6 +328,8 @@ export default function NewPage() {
     if(isPublished&&!conclusion.trim())return alert("Enter the conclusion before publishing.");
     if(chartData.some(row=>!Number.isFinite(row[chartDataKey.trim()])))return alert("Check the numeric data key for your chart.");
     if(pendingFiles||isSearchingPaper)return alert("Wait for the attachments to finish loading.");
+    const problem=validate({title,claim,method,...criteria});
+    if(problem)return alert(problem);
     const hypothesis: any = {
       id: Date.now().toString(),
       title,
@@ -389,7 +396,11 @@ export default function NewPage() {
       };
     }
 
-    console.log("New hypothesis:", hypothesis);
+    hypothesis.integrity=baseline(hypothesis,criteria,"Initial research plan");
+    if(preregister){
+      try {hypothesis.integrity=register(hypothesis,authorName)}
+      catch {return alert("Save as a regular record if you have entered data, a chart or an article. Preregistration requires a plan without results.")}
+    }
 
     // Save to localStorage
     let existing;
@@ -417,14 +428,14 @@ export default function NewPage() {
     setIsPublished(false);
     setLinkedPapers([]);setPaperInput("");setSelectedTemplate(null);
     setChartRowInput("");setColInput("");setChartType("bar");
-    setCurrentUser("");setSaved(true);
+    setCurrentUser("");setSavedId(hypothesis.id);setCriteria(blankCriteria);setPreregister(false);setSaved(true);
     window.scrollTo?.({top:0,behavior:"smooth"});
     setTimeout(() => setSaved(false), 5000);
   }
 
   return (
     <main className="compose space-y-6">
-      <header><h1>New hypothesis</h1><p>State your claim and document how to test it. Your method locks when you save.</p></header>
+      <header><h1>New hypothesis</h1><p>Answer five research questions to create the first version of your plan.</p></header>
       {/* Success Message */}
       {saved && (
         <div className="relative overflow-hidden rounded-lg p-6 bg-emerald-500/20 border border-emerald-400/50">
@@ -433,7 +444,7 @@ export default function NewPage() {
             <span className="text-3xl">✓</span>
             <div>
               <div className="font-bold text-white">Hypothesis saved!</div>
-              <a href="/explore" className="text-sm text-emerald-200 hover:text-emerald-100 underline">
+              <a href={"/explore/?id="+encodeURIComponent(savedId)} className="text-sm text-emerald-200 hover:text-emerald-100 underline">
                 View it in Explore →
               </a>
             </div>
@@ -553,7 +564,7 @@ export default function NewPage() {
 
         {/* Hypothesis Statement */}
         <div className="space-y-3">
-          <label className="block text-sm font-semibold text-white/90">Hypothesis Statement</label>
+          <label className="block text-sm font-semibold text-white/90">What do you believe is true?</label>
           <textarea
             name="claim"
             value={claim}
@@ -565,20 +576,10 @@ export default function NewPage() {
           />
         </div>
 
-        {/* Method Lock Info */}
-        <div className="relative overflow-hidden rounded-lg p-4 bg-purple-500/20 border border-purple-400/30">
-
-          <div className="relative flex items-start gap-3">
-
-            <div className="text-sm text-purple-100">
-              <strong>Method Lock:</strong> Your methodology will be timestamped and locked upon submission. Any future edits create new versions (like Git commits). This prevents retroactive result tweaking and maintains scientific integrity.
-            </div>
-          </div>
-        </div>
-
+        <CriteriaFields value={criteria} change={setCriteria} part="why"/>
         {/* Method / Conditions */}
         <div className="space-y-3">
-          <label className="block text-sm font-semibold text-white/90">Method / Conditions</label>
+          <label className="block text-sm font-semibold text-white/90">How can someone independently test it?</label>
           <textarea
             name="method"
             value={method}
@@ -589,6 +590,16 @@ export default function NewPage() {
             required
           />
         </div>
+
+        <CriteriaFields value={criteria} change={setCriteria} part="outcomes"/>
+        <details className="ir-limits"><summary>Limitations and assumptions · optional</summary>
+          <CriteriaFields value={criteria} change={setCriteria} part="limits"/>
+        </details>
+        <section className="ir-register">
+          <h3>Preregistration</h3>
+          <p>Save an ordinary record or lock your method and expected result before testing. Amendments keep the original intact. The timestamp comes from this device.</p>
+          <label className="attest"><input type="checkbox" checked={preregister} onChange={e=>setPreregister(e.target.checked)}/>Preregister this plan. I have not collected or reviewed the results of this test.</label>
+        </section>
 
         {/* Media Upload */}
         <div className="space-y-3">
@@ -1006,7 +1017,7 @@ export default function NewPage() {
           >
 
             <div className="relative flex items-center justify-center gap-2">
-              <span>Save hypothesis</span>
+              <span>{preregister?"Preregister and save":"Save hypothesis"}</span>
             </div>
           </button>
           <p className="text-xs text-white/60 text-center mt-3">

@@ -1,7 +1,9 @@
 "use client";
 import {observeWorkspace,readStudies,recount,saveRecords,sameOutcome} from "../workspace";
 
+import {copyPlan,type Integrity} from "../integrity";
 import Link from "next/link";
+import {Research} from "../Research";
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 
@@ -43,6 +45,7 @@ type WeightedComment = {
 };
 
 type Prediction = {
+  version?:number;
   id: string;
   predictorName: string;
   predictedOutcome: string; // The predicted result before actual results
@@ -62,6 +65,7 @@ type PredictorProfile = {
 type HypothesisBadge = "popular" | "reproducible" | "controversial";
 
 type ReplicationResult = {
+  version?:number;
   id: string;
   forkId: string; // Reference to the fork hypothesis
   researcher: string;
@@ -94,6 +98,8 @@ type MetaAnalysis = {
 };
 
 type Hypothesis = {
+  integrity?:Integrity;
+  resultVersion?:number;
   id: string;
   title: string;
   claim: string;
@@ -776,6 +782,11 @@ export default function ExplorePage() {
       // Search in claim/content
       if (h.claim.toLowerCase().includes(query)) return true;
 
+      if(h.integrity){
+        const {plan}=h.integrity.versions.at(-1)!;
+        if(Object.values(plan).some(field=>field.toLowerCase().includes(query)))return true;
+        if(h.integrity.evidence.some(e=>[e.source,e.finding,e.author].some(t=>t.toLowerCase().includes(query))))return true;
+      }
       // Search in method
       if (h.method.toLowerCase().includes(query)) return true;
 
@@ -853,6 +864,7 @@ export default function ExplorePage() {
       method: parentHypo.method,
       createdAt: new Date().toISOString(),
       parentId: forkingId,
+      integrity:copyPlan(parentHypo,forkTitle,"Fork of "+parentHypo.title+" v"+(parentHypo.integrity?.versions.length||1)),
       isPrivate:parentHypo.isPrivate, owner:parentHypo.owner, methodLocked:true,
       methodVersions:[{id:"1",version:1,content:parentHypo.method,lockedAt:new Date().toISOString(),lockedBy:parentHypo.owner||"Local researcher"}],
       forkCount: 0,
@@ -908,6 +920,7 @@ export default function ExplorePage() {
         const replication: ReplicationResult = {
           id: Date.now().toString(),
           forkId,
+          version:h.integrity?.versions.length||1,
           researcher,
           outcomeConfirmed,
           effectSize: Math.min(1, Math.max(0, effectSize)), // Normalize to 0-1
@@ -1344,7 +1357,7 @@ export default function ExplorePage() {
                   {h.methodVersions && h.methodVersions.length > 1 && (
                     <details className="mt-3 text-xs">
                       <summary className="cursor-pointer text-blue-300 font-medium hover:text-blue-200">
-                         Version History ({h.methodVersions.length})
+                         Method history ({h.methodVersions.length})
                       </summary>
                       <div className="mt-2 space-y-2 border-l-2 border-blue-400/30 pl-3">
                         {[...h.methodVersions].reverse().map((v) => (
@@ -1365,6 +1378,22 @@ export default function ExplorePage() {
 
               </div>
 
+              <Research study={h} save={record=>{
+                const latest=readStudies<Hypothesis>();
+                const saved=latest.find(item=>item.id===h.id);
+                if(!saved || JSON.stringify(saved)!==JSON.stringify(h)){
+                  setItems(latest);throw Error("This record changed. Review the latest version before saving.");
+                }
+                const last=record.versions.at(-1)!;
+                const {title,method,claim}=last.plan;
+                const updated=latest.map(item=>item.id!==h.id?item:{
+                  ...item,title,method,claim,integrity:record,methodLocked:true,
+                  methodVersions:method===item.method?item.methodVersions:[...(item.methodVersions||[]),
+                    {id:"v"+last.version,version:last.version,content:method,lockedAt:last.at,lockedBy:last.author}]
+                });
+                saveHypotheses(updated);setItems(updated);
+              }}/>
+
               {/* Prediction Section */}
               <div className="mt-4 p-3 bg-paper-panel border border-paper-border rounded">
                 <div className="text-sm font-semibold text-black mb-3"> Predictions</div>
@@ -1380,7 +1409,7 @@ export default function ExplorePage() {
                         <div key={pred.id} className="text-xs bg-white rounded p-2 border border-paper-border">
                           <div className="flex items-center justify-between">
                             <div>
-                              <div className="font-medium text-black">{pred.predictorName}</div>
+                              <div className="font-medium text-black">{pred.predictorName} · v{pred.version||1}</div>
                               <div className="text-gray-700 mt-0.5">{pred.predictedOutcome}</div>
                             </div>
                             <div className="text-right">
@@ -1429,6 +1458,7 @@ export default function ExplorePage() {
                           if (predictionAuthor.trim() && predictionOutcome.trim()) {
                             const newPrediction: Prediction = {
                               id: Date.now().toString(),
+                              version:h.integrity?.versions.length||1,
                               predictorName: predictionAuthor,
                               predictedOutcome: predictionOutcome,
                               lockedAt: new Date().toISOString(),
@@ -1515,10 +1545,10 @@ export default function ExplorePage() {
               )}
 
               {/* Submit Results Section */}
-              {h.predictions && h.predictions.length > 0 && !h.actualResult && (
+              {(!!h.predictions?.length || !!h.integrity?.registration) && !h.actualResult && (
                 <div className="mt-4 p-3 bg-paper-panel border border-paper-border rounded">
                   <div className="text-sm font-semibold text-black mb-3"> Submit Results</div>
-                  <p className="text-xs text-gray-600 mb-3">Submit the actual outcome to score all predictions!</p>
+                  <p className="text-xs text-gray-600 mb-3">Record the outcome for version {h.integrity?.versions.length||1}. This closes predictions for the study.</p>
 
                   {!submittingResultsId || submittingResultsId !== h.id ? (
                     <button
@@ -1548,6 +1578,7 @@ export default function ExplorePage() {
                                     updatePredictorAccuracy(pred.predictorName, isCorrect);
 
                                     return {
+                                      ...pred,
                                       id: pred.id,
                                       predictorName: pred.predictorName,
                                       predictedOutcome: pred.predictedOutcome,
@@ -1558,7 +1589,8 @@ export default function ExplorePage() {
 
                                   return {
                                     ...item,
-                                    actualResult: actualResult,
+                                    resultVersion:item.integrity?.versions.length||1,
+                                    actualResult: actualResult.trim(),
                                     predictions: predictions,
                                     changeHistory: [
                                       ...(item.changeHistory || []),
@@ -1600,7 +1632,7 @@ export default function ExplorePage() {
 
               {h.actualResult && (
                 <div className="mt-4 p-3 bg-paper-panel border border-paper-border rounded">
-                  <div className="text-sm font-semibold text-black mb-2">✓ Actual Result</div>
+                  <div className="text-sm font-semibold text-black mb-2">✓ Actual Result · v{h.resultVersion||1}</div>
                   <div className="text-sm text-black bg-white p-2 rounded border border-paper-border">
                     {h.actualResult}
                   </div>
@@ -1725,7 +1757,7 @@ export default function ExplorePage() {
                 </div>
               )}
 
-              {!!h.replications?.length && <details className="record-detail"><summary>Replication reports ({h.replications.length})</summary>{h.replications.map(r=><p key={r.id}>{r.researcher} · {items.find(i=>i.id===r.forkId)?.title||"Archived fork"} · {r.outcomeConfirmed?"Confirmed":"Failed"} · Effect {r.effectSize} {r.notes}</p>)}</details>}
+              {!!h.replications?.length && <details className="record-detail"><summary>Replication reports ({h.replications.length})</summary>{h.replications.map(r=><p key={r.id}>{r.researcher} · v{r.version||1} · {items.find(i=>i.id===r.forkId)?.title||"Archived fork"} · {r.outcomeConfirmed?"Confirmed":"Failed"} · Effect {r.effectSize} {r.notes}</p>)}</details>}
               {/* Submit Replication Result */}
               {h.forkCount > 0 && (
                 <div className="mt-4 p-3 bg-white border border-dashed border-gray-300 rounded">

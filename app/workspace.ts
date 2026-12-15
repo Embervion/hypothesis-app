@@ -1,5 +1,6 @@
+import type {Integrity} from "./integrity";
 export const recordsKey = 'hypotheses_v1';
-type Study = {id:string; parentId?:string; forkCount?:number; comments?:unknown[]; replications?:unknown[]};
+type Study = {id:string;integrity?:Integrity; parentId?:string; forkCount?:number; comments?:unknown[]; replications?:unknown[]};
 export function summarize(items:Study[]) {
  return {
    hypotheses:items.length,
@@ -26,7 +27,19 @@ export function readStudies<T extends Study>():T[]{
 }
 export function saveRecords<T extends Study>(items:T[]){
  // Never replace an unreadable data set with an empty one.
- try{readStudies();localStorage.setItem(recordsKey,JSON.stringify(recount(items)))}
+ const previous=new Map(readStudies<Study>().map(item=>[item.id,item.integrity]));
+ for(const item of items){
+   const old=previous.get(item.id);
+   if(!old)continue;
+   const next=item.integrity;
+   if(!next || (old.registration&&JSON.stringify(old.registration)!==JSON.stringify(next.registration)) ||
+     JSON.stringify(old.versions)!==JSON.stringify(next.versions.slice(0,old.versions.length)) ||
+     JSON.stringify(old.evidence)!==JSON.stringify(next.evidence.slice(0,old.evidence.length))){
+     const message="A newer research record exists. Reload before saving to avoid overwriting its history.";
+     alert(message);throw Error(message);
+   }
+ }
+ try{localStorage.setItem(recordsKey,JSON.stringify(recount(items)))}
  catch(e){alert('Changes could not be saved. Check browser storage and attachment sizes. Your earlier records are unchanged.');throw e}
 }
 export function sameOutcome(a:string,b:string){

@@ -22,6 +22,8 @@ function compile(file){
  new Function(...Object.keys(scope),js)(...Object.values(scope));return exports;
 }
 const utils=modules['../workspace']=compile('app/workspace.ts');
+modules['../integrity']=compile('app/integrity.ts');
+modules['../Research']={Research:'record',CriteriaFields:'criteria'};
 modules['../examples']=compile('app/examples.ts');
 const pages=Object.fromEntries(['new','explore','profile','discover'].map(n=>[n,compile('app/'+n+'/page.tsx').default]));
 let current;
@@ -38,7 +40,7 @@ async function run(){
  visit('new');
  for(const t of ['clinical','survey','physics','behavioral','software']){act('applyTemplate',t);assert.ok(api.claim&&api.method);act('clearTemplate');assert.equal(api.claim,'')}
  for(const chartType of ['bar','line','pie']){
- set({chartType,title:chartType==='bar'?'QA':chartType,claim:'claim',method:'method',authorName:'Tester',colInput:'time'});
+ set({criteria:{...modules['../integrity'].blankCriteria,rationale:'prior observations',expected:'value above 5',falsifier:'value at most 5'},chartType,title:chartType==='bar'?'QA':chartType,claim:'claim',method:'method',authorName:'Tester',colInput:'time'});
  act('handleAddColumn');set({rowInputs:['12']});act('handleAddTableRow');set({colInput:'result'});act('handleAddColumn');
  set({chartRowInput:'null'});act('handleAddChartRow');assert.equal(api.chartData.length,0);
  set({chartRowInput:'{"name":"A","value":12}'});act('handleAddChartRow');
@@ -92,5 +94,48 @@ async function run(){
  console.log('PASS private status, local invitations, publication, impact create/update and scoring both forecasts');
  act('handleClearAll');assert.equal(read().length,0);
  console.log('PASS collaboration, notebooks, profile comments, discovery, outcome matching, sync, isolated clear');
+ const integrity=modules['../integrity'];
+ const criteria={rationale:'Observation',expected:'10 or above',falsifier:'Below 10',assumptions:'Same device',uncertainty:'Timing',bias:'Selection'};
+ const basic={title:'Trial',claim:'Duration increases',method:'Use a timer',authorName:'QA'};
+ visit('new');set(basic);submit();assert.equal(read().length,0);
+ for(const field of ['rationale','expected','falsifier']){
+   set({criteria:{...criteria,[field]:' '}});submit();assert.equal(read().length,0);
+ }
+ set({criteria:{...criteria,expected:criteria.falsifier}});submit();assert.equal(read().length,0);
+ set({criteria,preregister:true,tableColumns:['data'],tableRows:[['1']]});submit();assert.equal(read().length,0);
+ set({tableRows:[],tableColumns:[]});submit();assert.equal(read().length,1);
+ const original=read()[0];assert.equal(original.integrity.registration.version,1);
+ const v1=original.integrity.versions[0];assert.equal(v1.plan.bias,criteria.bias);
+ const changed={...v1.plan,method:'Use two timers',expected:'11 or above',falsifier:'Below 11'};
+ assert.throws(()=>integrity.register(original,'QA'));
+ assert.throws(()=>integrity.revise(original,changed,'QA',' '));
+ assert.throws(()=>integrity.revise(original,v1.plan,'QA','no changes'));
+ visit('explore');
+ function commit(record){nodes(view).find(n=>n.type==='record'&&n.props.study.id===original.id).props.save(record);draw()}
+ commit(integrity.addEvidence(original,{direction:'Contradicts',author:'QA',source:'Log A',finding:'9'}));
+ commit(integrity.revise(read()[0],changed,'QA','Account for timing error'));
+ commit(integrity.addEvidence(read()[0],{direction:'Supports',author:'QA',source:'Log B',finding:'12'}));
+ const amended=read()[0];assert.deepEqual(amended.integrity.versions[0],v1);
+ assert.deepEqual(amended.integrity.registration,original.integrity.registration);
+ assert.throws(()=>utils.saveRecords([original]),/newer research record/);
+ const altered=structuredClone(amended);
+ altered.integrity.versions[0].plan.expected="overwritten";
+ assert.throws(()=>utils.saveRecords([altered]),/newer research record/);
+ assert.deepEqual(read()[0],amended);
+ assert.equal(amended.method,'Use two timers');assert.equal(amended.integrity.versions[1].retrospective,true);
+ assert.deepEqual(amended.integrity.evidence.map(e=>[e.direction,e.version]),[['Contradicts',1],['Supports',2]]);
+ assert.throws(()=>integrity.addEvidence(amended,{source:'',finding:'one',author:'QA'}));
+ for(const result of [{actualResult:'done'},{dataTable:{rows:[[0]]}},{chartData:{data:[1]}},{article:{}},{replications:[{}]}]){
+   const study={...basic,...result,integrity:integrity.baseline(basic,criteria)};
+   assert.throws(()=>integrity.register(study,'QA'));
+ }
+ const legacy={...basic,createdAt:'2026-01-01T00:00:00Z'};
+ const legacyHistory=integrity.revise(legacy,changed,'QA','Complete legacy study');
+ assert.equal(legacyHistory.versions[0].plan.method,legacy.method);
+ assert.equal(integrity.register({...legacy,integrity:legacyHistory},'QA').registration.version,2);
+ const copy=integrity.copyPlan(amended,'Copy','fork');assert.equal(copy.registration,undefined);
+ assert.equal(copy.evidence.length,0);assert.equal(copy.versions[0].plan.expected,'11 or above');
+ assert.deepEqual(amended.integrity.versions[0],v1);
+ console.log('PASS required questions, preregistration guards, immutable revisions, versioned evidence, legacy records and independent forks');
 }
 run().catch(e=>{console.error(e);process.exitCode=1})
